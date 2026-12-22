@@ -4,6 +4,7 @@
 function freshRun() {
   L = freshLevels(); money = 0; earned = 0; temp = 20; rpm = 0; throttle = 0; score = 0; incomeAvg = 0; rebuildSeen = -1;
   appear = [1, 0, 0, 0, 0, 0, 0, 0];
+  startEngine(1.6);                    // a freshly built engine cranks a little longer
   persist();
 }
 
@@ -13,7 +14,14 @@ function reset() {
   money = st?.money ?? 0; earned = st?.earned ?? 0; temp = st?.temp ?? 20;
   rpm = 0; throttle = 0; score = earned; incomeAvg = 0; rebuildSeen = -1;
   appear = Array.from({ length: 8 }, (_, i) => i < L.cyl ? 1 : 0);
+  startEngine(1);
   $('start-word').textContent = st ? 'to fire it back up' : 'to start the engine';
+}
+
+// cold start: the starter cranks for a moment (longer with more cylinders), then it catches and flares
+function startEngine(scale) {
+  crankLeft = (0.8 + 0.08 * L.cyl) * scale; crankT = 0; econRpm = 0; flare = 0; catchMiss = 0;
+  fuelCut = false; boost = 0; blowoff = 0; hunt = 0; huntGoal = 0;
 }
 
 function persist() {

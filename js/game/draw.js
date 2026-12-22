@@ -12,7 +12,7 @@ function draw(dt) {
     const flowRaw = rpm > 30 ? 0.6 + 0.12 * Math.min(L.pump, 20) + rpm / 4000 : 0;
     flow += Math.min(0.09, dt * 2.6 * Math.tanh(flowRaw / 2.6));
     fanAngle += dt * (rpm > 30 ? 3 + 9 * THREE.MathUtils.clamp((temp - 50) / 60, 0, 1) : 0);
-    turboAngle += dt * vr * 9;
+    turboAngle += dt * (vr * 2 + boost * 28);              // the impeller follows boost: lags in, spins down after a lift
     for (let i = 0; i < 8; i++) appear[i] = i < L.cyl ? Math.min(1, appear[i] + dt * 1.5) : 0;
     // exhaust puffs on each exhaust stroke
     const n = L.cyl, order = FIRING_ORDERS[n - 1];

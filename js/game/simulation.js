@@ -3,16 +3,52 @@
 // ---- simulation --------------------------------------------------------------------------------
 function update(dt) {
   const s = stats();
-  const want = L.throttle && (isHeld('action') || revPointer || revButton) ? 1 : 0;
+  const pedal = L.throttle && (isHeld('action') || revPointer || revButton) && crankLeft <= 0;
+  const want = pedal ? 1 : 0, wasThrottle = throttle;
   throttle = THREE.MathUtils.damp(throttle, want, want > throttle ? 1.8 : 1.5, dt);
   derate = derateAt(s, temp);
-  const target = (s.idle + (s.redline - s.idle) * throttle) * derate;
   const inertia = 1 + L.crank * 0.04 + (L.cyl - 1) * 0.05;
-  // a capped climb and a slow fall, so a rev is a long rising note rather than a snap
-  const climb = (450 + 0.12 * s.redline) / inertia, fall = 650 / inertia;    // rpm per second
-  rpm += THREE.MathUtils.clamp((target - rpm) * 1.6, -fall, climb) * dt;
+  if (crankLeft > 0) {
+    // starter motor: ~250 rpm, lurching on every compression stroke, no combustion yet.
+    // While the sound engine is still loading the crank waits for it (up to 3 s), so the start is heard.
+    crankT += dt;
+    if (!enginePending() || crankT > 3) crankLeft -= dt;
+    rpm = 250 * (1 + 0.14 * Math.sin(crankT * Math.PI * 2 * 250 / 120 * L.cyl));
+    if (crankLeft <= 0) {
+      flare = 1 + 0.05 * L.cyl; catchMiss = 1;                        // it catches: ragged first firings, then a flare
+      for (let i = 0; i < 6; i++) puffs.push({ x: 0, y: 0, vx: 0.8 + random() * 1.5, vy: -0.3 - random() * 0.8, life: 0, max: 1.6 + random() });
+    }
+  } else {
+    // idle hunting: a slow, smooth random drift, bigger with a lumpy cam and when cold, gone under throttle
+    huntTimer -= dt;
+    if (huntTimer <= 0) { huntTimer = 0.35 + random() * 0.8; huntGoal = random() * 2 - 1; }
+    hunt += (huntGoal - hunt) * (1 - Math.exp(-dt * 2.5));
+    const cold = THREE.MathUtils.clamp((60 - temp) / 40, 0, 1);
+    const huntAmp = (0.015 + 0.007 * Math.min(L.cam, 5) + 0.015 * cold) * (1 - throttle) ** 2;
+    flare *= Math.exp(-dt / 0.7);
+    catchMiss = Math.max(0, catchMiss - dt * 1.6);
+    // past ~90% pedal the target overshoots the redline, so a held rev bounces off the limiter
+    const over = s.redline * 0.15 * THREE.MathUtils.smoothstep(throttle, 0.85, 1);
+    const target = ((s.idle + (s.redline - s.idle) * throttle) * (1 + hunt * huntAmp + 0.35 * flare) + over) * derate;
+    // a capped climb and a slow fall, so a rev is a long rising note rather than a snap
+    const climb = (450 + 0.12 * s.redline) / inertia, fall = 650 / inertia;    // rpm per second
+    // rev limiter: a hard fuel cut at the redline until RPM drops ~80 rpm, then fuel comes back
+    if (rpm >= s.redline) fuelCut = true;
+    else if (rpm < s.redline - 80) fuelCut = false;
+    if (fuelCut) rpm -= 1300 / inertia * dt;
+    else rpm += THREE.MathUtils.clamp((target - rpm) * 1.6, -fall, climb) * dt;
+    rpm = Math.min(rpm, s.redline + 5);
+    // the economy runs on plain RPM, without the hunt, the flare or the limiter bounce, so feel never moves money
+    const plain = (s.idle + (s.redline - s.idle) * throttle) * derate;
+    econRpm += THREE.MathUtils.clamp((plain - econRpm) * 1.6, -fall, climb) * dt;
+  }
+  // turbo boost: spools up with lag (a bigger turbo spools slower), bleeds off faster
+  const boostWant = L.turbo && crankLeft <= 0 ? THREE.MathUtils.clamp(rpm / s.redline, 0, 1) ** 1.5 * throttle : 0;
+  boost += (boostWant - boost) * (1 - Math.exp(-dt / (boostWant > boost ? 1 + 0.12 * Math.min(L.turbo, 8) : 0.6)));
+  // lifting off with boost up: the blow-off valve dumps it
+  if (L.turbo && !pedal && wasThrottle > 0.6 && throttle <= 0.6 && boost > 0.25) { blowoff++; boost *= 0.55; }
   torque = s.tqCyl * L.cyl * (1 + 0.3 * throttle);
-  power = torque * rpm / 9549;
+  power = torque * econRpm / 9549;
   income = power * 1.2 * s.mult;
   money += income * dt;
   earned += income * dt;
