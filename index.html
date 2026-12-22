@@ -14,28 +14,32 @@
   #hud-right { display: flex; gap: 16px; align-items: center; margin-right: calc(var(--shopw, 340px) + 6px); }
   #hud button, #settings button { pointer-events: auto; font: inherit; font-size: 14px; color: var(--foreground); background: color-mix(in srgb, var(--background) 80%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--foreground) 25%, transparent); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
   #hud button:hover, #settings button:hover { border-color: var(--accent); }
-  #shop { position: fixed; top: 14px; right: 14px; bottom: 14px; width: var(--shopw, 340px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; scrollbar-width: thin; }
+  #shop { position: fixed; top: 14px; right: 14px; bottom: 14px; width: var(--shopw, 340px); overflow-y: auto; display: flex; flex-direction: column; gap: 4px; scrollbar-width: thin; }
   #shop h2 { margin: 2px 4px 4px; font-size: 13px; letter-spacing: 3px; color: var(--accent); font-weight: normal; }
-  .row { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 8px; padding: 6px 10px; border-radius: 8px; cursor: pointer; background: color-mix(in srgb, var(--background) 86%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); transition: border-color .15s, transform .08s; }
+  .row { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 8px; padding: 4px 10px; border-radius: 8px; cursor: pointer; background: color-mix(in srgb, var(--background) 86%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); transition: border-color .15s, transform .08s; }
   .row:hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
   .row .k { grid-row: span 2; align-self: center; text-align: center; font-size: 13px; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 5px; padding: 2px 0; }
-  .row .n { font-size: 14px; }
+  .row .n { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .row .n b { font-weight: normal; color: color-mix(in srgb, var(--foreground) 55%, var(--background)); font-size: 12px; margin-left: 4px; }
   .row .c { text-align: right; font-size: 14px; color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
-  .row .d { grid-column: 2 / 4; font-size: 12px; color: color-mix(in srgb, var(--foreground) 60%, var(--background)); }
+  .row .d { grid-column: 2 / 4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: color-mix(in srgb, var(--foreground) 60%, var(--background)); }
   .row.afford { border-color: color-mix(in srgb, var(--green) 55%, transparent); }
   .row.afford .c { color: var(--green); }
   .row.locked { opacity: .4; cursor: default; }
   .row.maxed .c { color: var(--accent); }
+  .row.maxed.once .d, .row.locked .d { display: none; }
+  .row.maxed.once .k, .row.locked .k { grid-row: auto; }
   .row.cool .k { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 50%, transparent); }
+  .row.tune .k { color: var(--yellow); border-color: color-mix(in srgb, var(--yellow) 50%, transparent); }
+  #shop h2 + .row, .row + h2 { margin-top: 2px; }
   .row.bump { transform: scale(.97); }
   #rebuild { margin-top: auto; position: sticky; bottom: 0; background: color-mix(in srgb, var(--background) 80%, var(--foreground)); }
   #rebuild .k { color: var(--magenta); border-color: color-mix(in srgb, var(--magenta) 50%, transparent); }
   #rebuild.afford { border-color: var(--magenta); }
   #rebuild.afford .c { color: var(--magenta); }
-  #rev { position: fixed; bottom: 34px; right: calc(var(--shopw, 340px) + 40px); width: 116px; height: 116px; border-radius: 50%; font: inherit; font-size: 22px; font-weight: bold; letter-spacing: 3px; cursor: pointer; user-select: none; touch-action: none;
+  #rev { --k: 1; position: fixed; left: calc(24px * var(--k)); bottom: calc(28px * var(--k)); width: calc(116px * var(--k)); height: calc(116px * var(--k)); padding: 0; border-radius: 50%; font: inherit; font-size: calc(22px * var(--k)); font-weight: bold; letter-spacing: 3px; cursor: pointer; user-select: none; touch-action: none;
     color: var(--green); border: 3px solid var(--green); background: radial-gradient(circle, color-mix(in srgb, var(--green) calc(var(--t, 0) * 55%), var(--background)) 0 62%, color-mix(in srgb, var(--background) 85%, var(--foreground)) 64%); box-shadow: 0 0 calc(var(--t, 0) * 28px) color-mix(in srgb, var(--green) 60%, transparent); transition: transform .06s; }
-  #rev small { display: block; font-size: 11px; font-weight: normal; letter-spacing: 1px; opacity: .75; margin-top: 2px; }
+  #rev small { display: block; font-size: calc(11px * var(--k)); font-weight: normal; letter-spacing: 1px; opacity: .75; margin-top: 2px; }
   #rev:active, #rev.held { transform: scale(.94); }
   #rev.locked { color: color-mix(in srgb, var(--foreground) 40%, var(--background)); border-color: color-mix(in srgb, var(--foreground) 25%, transparent); cursor: default; box-shadow: none; }
   #rev.hot { color: var(--red); border-color: var(--red); }
@@ -103,6 +107,7 @@
   <h1>CONTROLS</h1>
   <table>
     <tr><td class="key">1 – 0 / click</td><td>Buy the part in that row</td></tr>
+    <tr><td class="key">F G H</td><td>Buy tuning: spark, valves, wrist pin</td></tr>
     <tr><td class="key">Space / REV button</td><td>Rev the engine (after the throttle pedal)</td></tr>
     <tr><td class="key">R</td><td>Rebuild: reset the run for permanent know-how</td></tr>
     <tr><td class="key">O</td><td>Settings</td></tr>
@@ -245,6 +250,7 @@ const ACTIONS = {
   action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
   rebuild: ['KeyR'], settings: ['KeyO'],
   ...Object.fromEntries(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d, i) => [`buy${i}`, [`Digit${d}`, `Numpad${d}`]])),
+  buy10: ['KeyF'], buy11: ['KeyG'], buy12: ['KeyH'],
 };
 const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
 let _inStep = false;
@@ -333,7 +339,7 @@ function fmt(n) {
 
 const REBUILD_AT = 1e6;              // run earnings needed to rebuild
 const DERATE_AT = 105;               // °C where the ECU starts pulling power
-const FIRING_ORDERS = [[0], [0, 1], [0, 2, 1], [0, 2, 3, 1], [0, 1, 3, 4, 2], [0, 4, 2, 5, 1, 3], [0, 2, 4, 6, 1, 3, 5], [0, 7, 3, 2, 5, 4, 6, 1]];
+const FIRING_ORDERS = [[0], [0, 1], [0, 2, 1], [0, 2, 3, 1], [0, 1, 3, 4, 2], [0, 4, 2, 5, 1, 3], [0, 2, 4, 6, 1, 3, 5], [0, 5, 1, 4, 7, 2, 6, 3]];
 
 // The parts. Every one is a physical piece that shows up in the drawing.
 const UPGRADES = [
@@ -357,6 +363,12 @@ const UPGRADES = [
     unlock: () => L.cyl >= 2, needs: '2 cylinders' },
   { id: 'throttle', name: 'Throttle pedal', desc: 'Hold REV, Space or the mouse to rev', base: 250, growth: 1, max: 1,
     unlock: () => L.cam >= 1, needs: 'Sport camshaft Lv 1' },
+  { id: 'spark', key: 'F', tuning: true, name: 'Spark advance', desc: '+6% torque, -4% heat', base: 40, growth: 2.2, max: 5,
+    now: s => `fires ${5 * L.spark}° before TDC` },
+  { id: 'overlap', key: 'G', tuning: true, name: 'Valve overlap', desc: '+6% torque', base: 150, growth: 2.4, max: 4,
+    unlock: () => L.cam >= 3, needs: 'Sport camshaft Lv 3', now: s => `${20 * L.overlap}° both valves open` },
+  { id: 'pin', key: 'H', tuning: true, name: 'Offset wrist pin', desc: '+5% torque, -8% heat: less friction', base: 800, growth: 1, max: 1,
+    unlock: () => L.bore >= 5, needs: 'Wider bore Lv 5' },
 ];
 const freshLevels = () => Object.fromEntries(UPGRADES.map(u => [u.id, u.id === 'cyl' ? 1 : 0]));
 const isMaxed = u => u.max !== undefined && L[u.id] >= u.max;
@@ -375,10 +387,10 @@ function stats() {
   const redline = 1800 + 400 * L.crank;
   const idleRaw = 800 * (1 + 0.1 * L.cam);
   return {
-    tqCyl: 12 * (1 + 0.25 * L.bore) * (1 + 0.3 * L.inj) * (1 + 0.6 * L.turbo),
+    tqCyl: 12 * (1 + 0.25 * L.bore) * (1 + 0.3 * L.inj) * (1 + 0.6 * L.turbo) * (1 + 0.06 * L.spark) * (1 + 0.06 * L.overlap) * (1 + 0.05 * L.pin),
     redline, idleRaw, idle: Math.min(redline, idleRaw),
     K: 0.016 * (1 + 0.35 * L.rad) * (1 + 0.3 * L.fan) * (1 + 0.3 * L.pump) * (1 + 0.3 * (L.cyl - 1)),
-    heatRatio: 1 + 0.25 * L.turbo,
+    heatRatio: (1 + 0.25 * L.turbo) * (1 - 0.04 * L.spark) * (1 - 0.08 * L.pin),
     mult: 1 + 0.1 * knowhow,
   };
 }
@@ -495,7 +507,7 @@ function buy(index) {
   if (money < c) { sound(160, 0.1, 'square', 130, 0.05); return toast(`Need $${fmt(c - money)} more`); }
   money -= c;
   L[u.id]++;
-  const row = $('shop').children[index + 1];
+  const row = u.row;
   row.classList.add('bump'); setTimeout(() => row.classList.remove('bump'), 90);
   noise(0.08, 0.15, 3000);
   if (u.id === 'cyl') {
@@ -521,9 +533,10 @@ function buildShop() {
   const shop = $('shop');
   shop.innerHTML = '<h2>PARTS</h2>';
   UPGRADES.forEach((u, i) => {
-    const row = document.createElement('button');
-    row.className = 'row' + (u.cool ? ' cool' : '');
-    row.innerHTML = `<span class="k">${(i + 1) % 10}</span><span class="n"></span><span class="c"></span><span class="d"></span>`;
+    if (u.tuning && !UPGRADES[i - 1].tuning) shop.insertAdjacentHTML('beforeend', '<h2>TUNING</h2>');
+    const row = u.row = document.createElement('button');
+    row.className = 'row' + (u.cool ? ' cool' : '') + (u.tuning ? ' tune' : '') + (u.max === 1 ? ' once' : '');
+    row.innerHTML = `<span class="k">${u.key ?? (i + 1) % 10}</span><span class="n"></span><span class="c"></span><span class="d"></span>`;
     row.onclick = () => buy(i);
     shop.append(row);
   });
@@ -538,11 +551,11 @@ const _setText = (el, text) => { if (el.textContent !== text) el.textContent = t
 function refreshShop() {
   const s = stats();
   UPGRADES.forEach((u, i) => {
-    const row = $('shop').children[i + 1], [, n, c, d] = row.children;
+    const row = u.row, [, n, c, d] = row.children;
     const unlocked = isUnlocked(u), maxed = isMaxed(u), cost = costOf(u);
-    const lvl = u.id === 'cyl' ? '' : u.max === 1 ? (L[u.id] ? '' : '') : `Lv ${L[u.id]}`;
+    const lvl = u.id === 'cyl' || u.max === 1 ? '' : u.max ? `Lv ${L[u.id]}/${u.max}` : `Lv ${L[u.id]}`;
     n.innerHTML = `${u.name}<b>${lvl}</b>`;
-    _setText(c, !unlocked ? 'locked' : maxed ? (u.id === 'throttle' ? 'fitted' : 'max') : '$' + fmt(cost));
+    _setText(c, !unlocked ? 'locked' : maxed ? (u.max === 1 ? 'fitted' : 'max') : '$' + fmt(cost));
     _setText(d, !unlocked ? `Needs ${u.needs}` : u.now && (L[u.id] || u.id === 'cyl' || u.id === 'cam') ? `${u.desc} · ${u.now(s)}` : u.desc);
     row.classList.toggle('locked', !unlocked);
     row.classList.toggle('maxed', maxed);
@@ -559,11 +572,13 @@ function refreshShop() {
 function update(dt) {
   const s = stats();
   const want = L.throttle && (isHeld('action') || revPointer || revButton) ? 1 : 0;
-  throttle = THREE.MathUtils.damp(throttle, want, want > throttle ? 5 : 2.5, dt);
+  throttle = THREE.MathUtils.damp(throttle, want, want > throttle ? 1.8 : 1.5, dt);
   derate = THREE.MathUtils.clamp(1 - (temp - DERATE_AT) / 25, 0.08, 1);
   const target = (s.idle + (s.redline - s.idle) * throttle) * derate;
   const inertia = 1 + L.crank * 0.04;
-  rpm = THREE.MathUtils.damp(rpm, target, (target > rpm ? 1.4 + 2.5 * throttle : 1.1) / inertia, dt);
+  // a capped climb and a slow fall, so a rev is a long rising note rather than a snap
+  const climb = (450 + 0.12 * s.redline) / inertia, fall = 650 / inertia;    // rpm per second
+  rpm += THREE.MathUtils.clamp((target - rpm) * 1.6, -fall, climb) * dt;
   torque = s.tqCyl * L.cyl * (1 + 0.3 * throttle);
   power = torque * rpm / 9549;
   income = power * 1.2 * s.mult;
@@ -833,12 +848,14 @@ function render2D(dt) {
     const phase = (((crankDeg - order.indexOf(i) * 720 / n) % 720) + 720) % 720;
     const th = phase * Math.PI / 180;
     const pinX = x + R * Math.sin(th), pinY = -R * Math.cos(th);
-    const pistonY = -(R * Math.cos(th) + Math.sqrt(ROD * ROD - (R * Math.sin(th)) ** 2));
+    const e = L.pin ? 0.16 : 0;                                   // desaxé: wrist pin off the bore's centre line
+    const pistonY = -(R * Math.cos(th) + Math.sqrt(ROD * ROD - (R * Math.sin(th) - e) ** 2));
+    const adv = 5 * L.spark, sinceSpark = (phase + adv) % 720;   // spark fires adv° before TDC
     const top = pistonY - 0.55;
     // bore
     strokeRect(x - bw / 2, -4.5, bw, 3.25, P.background, line, 1.5);
     // combustion: bright on the power stroke
-    const burn = phase < 140 ? 1 - phase / 140 : 0;
+    const burn = sinceSpark < 20 ? sinceSpark / 20 : sinceSpark < 140 + adv ? 1 - (sinceSpark - 20) / (120 + adv) : 0;
     if (burn > 0) {
       const g = c.createLinearGradient(0, -4.5, 0, top);
       g.addColorStop(0, rgba(P.yellow, 0.95 * burn)); g.addColorStop(1, rgba(P.orange, 0.5 * burn));
@@ -849,15 +866,16 @@ function render2D(dt) {
     // head
     strokeRect(x - S / 2 + 0.06, -5.9, S - 0.12, 1.3, fill2, line, 2);
     // valves: exhaust opens 180–360, intake 360–540
-    const exLift = phase > 180 && phase < 360 ? Math.sin((phase - 180) / 180 * Math.PI) * 0.32 : 0;
-    const inLift = phase > 360 && phase < 540 ? Math.sin((phase - 360) / 180 * Math.PI) * 0.32 : 0;
+    const ov = 10 * L.overlap;                                    // exhaust closes late, intake opens early
+    const lift = (start, len) => { const t = (((phase - start) % 720) + 720) % 720; return t < len ? Math.sin(t / len * Math.PI) * 0.32 : 0; };
+    const exLift = lift(180 - ov, 180 + 2 * ov), inLift = lift(360 - ov, 180 + 2 * ov);
     for (const [vx, lift, col] of [[x - bw * 0.27, inLift, P.cyan], [x + bw * 0.27, exLift, P.orange]]) {
       c.strokeStyle = col; c.lineWidth = px(2.5); c.beginPath();
       c.moveTo(vx, -6.25 + lift); c.lineTo(vx, -4.62 + lift);
       c.moveTo(vx - 0.26, -4.6 + lift); c.lineTo(vx + 0.26, -4.6 + lift);
       c.stroke();
       // cam lobe above the valve, turning at half crank speed
-      const ca = th / 2 + (col === P.cyan ? -Math.PI / 2 : 0);
+      const ca = (phase - (col === P.cyan ? 450 : 270)) * Math.PI / 360 + Math.PI / 2;   // lobe points at the valve mid-lift
       c.save(); c.translate(vx, -6.65); c.rotate(ca);
       c.beginPath(); c.arc(0, 0, 0.22, Math.PI * 0.2, Math.PI * 1.8); c.lineTo(0.38, 0); c.closePath();
       c.fillStyle = fill2; c.fill(); c.strokeStyle = fg; c.lineWidth = px(1.5); c.stroke();
@@ -865,7 +883,7 @@ function render2D(dt) {
     }
     // spark plug and its spark
     strokeRect(x - 0.1, -6.15, 0.2, 0.55, mix(P.background, fg, 0.4), fg, 1);
-    if (phase < 30 || phase > 712) {
+    if (sinceSpark < 24) {
       c.strokeStyle = P.yellow; c.lineWidth = px(2); c.beginPath();
       for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + clock * 20; c.moveTo(x, -4.65); c.lineTo(x + Math.cos(a) * 0.22, -4.65 + Math.sin(a) * 0.22); }
       c.stroke();
@@ -877,9 +895,9 @@ function render2D(dt) {
     for (const dy of [0.14, 0.26, 0.38]) { c.moveTo(x - pw / 2, top + dy); c.lineTo(x + pw / 2, top + dy); }
     c.stroke();
     // con rod
-    poly([[x, pistonY], [pinX, pinY]], mix(fg, P.background, 0.25), 0.3);
-    poly([[x, pistonY], [pinX, pinY]], fill2, 0.14);
-    circle(x, pistonY, 0.13, P.background, fg, 1.5);
+    poly([[x + e, pistonY], [pinX, pinY]], mix(fg, P.background, 0.25), 0.3);
+    poly([[x + e, pistonY], [pinX, pinY]], fill2, 0.14);
+    circle(x + e, pistonY, 0.13, P.background, e ? P.yellow : fg, 1.5);
     // crank web, counterweight, pin
     circle(x, 0, 1.0, mix(P.background, P.muted, 0.35), line, 1.5);
     c.beginPath();
@@ -949,7 +967,12 @@ function render2D(dt) {
 
 // round gauges and readouts along the bottom, drawn straight in screen pixels
 function drawGauges(c, W, H) {
-  const s = stats(), d = DPR;
+  // REV sits at the far left; the gauges and readouts follow it, and the whole dashboard shrinks to fit
+  // the space left of the shop on narrow windows, so nothing hides behind anything else.
+  const shopW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--shopw')) || 340;
+  const k = THREE.MathUtils.clamp((innerWidth - shopW - 40) / 770, 0.55, 1);
+  $('rev').style.setProperty('--k', k.toFixed(3));
+  const s = stats(), d = DPR * k;
   const gr = 62 * d, gy = H - 86 * d;
   const gauge = (cx, value, min, max, warn, title, unit, ticks, tickLabel) => {
     const a0 = Math.PI * 0.75, sweep = Math.PI * 1.5, ang = v => a0 + sweep * THREE.MathUtils.clamp((v - min) / (max - min), 0, 1);
@@ -979,7 +1002,7 @@ function drawGauges(c, W, H) {
   const rmax = Math.ceil((s.redline + 600) / 1000) * 1000;
   const rstep = rmax > 8000 ? 2000 : 1000;
   const rticks = []; for (let t = 0; t <= rmax; t += rstep) rticks.push(t);
-  const x1 = 98 * d, x2 = x1 + 150 * d;
+  const x1 = 232 * d, x2 = x1 + 150 * d;
   gauge(x1, rpm, 0, rmax, s.redline, 'RPM', Math.round(rpm).toString(), rticks, t => t / 1000);
   gauge(x2, temp, 20, 140, DERATE_AT, 'COOLANT', `${Math.round(temp)}°C`, [20, 50, 80, 110, 140], t => t);
 
@@ -990,7 +1013,7 @@ function drawGauges(c, W, H) {
     ['TORQUE', `${fmt(torque)} Nm`, P.foreground],
     ['HEAT IN / OUT', `${fmt(heatGen)} / ${fmt(Math.max(0, heatOut))} kW`, heatGen > heatOut * 1.05 && temp > 90 ? P.orange : P.foreground],
     ['CYLINDERS', `${L.cyl}`, P.foreground],
-    [L.throttle ? 'THROTTLE' : 'INCOME', L.throttle ? `${Math.round(throttle * 100)}%  (hold REV)` : `$${fmt(income)}/s`, throttle > 0.05 ? P.green : P.foreground],
+    [L.throttle ? 'THROTTLE' : 'INCOME', L.throttle ? `${Math.round(throttle * 100)}%` : `$${fmt(income)}/s`, throttle > 0.05 ? P.green : P.foreground],
   ];
   c.textAlign = 'left'; c.textBaseline = 'middle';
   rows.forEach(([k, v, col], i) => {
