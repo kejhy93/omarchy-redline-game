@@ -343,16 +343,16 @@ const FIRING_ORDERS = [[0], [0, 1], [0, 2, 1], [0, 2, 3, 1], [0, 1, 3, 4, 2], [0
 
 // The parts. Every one is a physical piece that shows up in the drawing.
 const UPGRADES = [
-  { id: 'cyl', name: 'Cylinder', desc: 'Bolt on another piston', base: 150, growth: 10, max: 8,
-    now: s => `${L.cyl} of 8 cylinders` },
-  { id: 'bore', name: 'Wider bore', desc: '+25% torque per piston', base: 10, growth: 1.18,
+  { id: 'cyl', name: 'Cylinder', desc: 'Bolt on another piston: longer crank, -6% redline', base: 150, growth: 10, max: 8,
+    now: s => `${L.cyl} of 8 cylinders` + (L.cyl > 1 ? `, redline -${Math.round((1 - s.crankLoss) * 100)}%` : '') },
+  { id: 'bore', name: 'Wider bore', desc: '+25% torque per piston', base: 10, growth: 1.18, perPiston: true,
     now: s => `${fmt(s.tqCyl)} Nm per piston` },
-  { id: 'inj', name: 'Fuel injectors', desc: '+30% torque', base: 60, growth: 1.2,
+  { id: 'inj', name: 'Fuel injectors', desc: '+30% torque', base: 60, growth: 1.2, perPiston: true,
     unlock: () => L.bore >= 2, needs: 'Wider bore Lv 2' },
   { id: 'cam', name: 'Sport camshaft', desc: '+10% idle RPM', base: 25, growth: 1.2,
     now: s => s.idleRaw > s.redline ? 'held back by the redline' : `idles at ${Math.round(s.idle)} rpm` },
   { id: 'crank', name: 'Forged crank', desc: '+400 RPM redline, heavier flywheel', base: 100, growth: 1.25,
-    now: s => `redline ${s.redline} rpm` },
+    now: s => `redline ${s.redline} rpm` + (L.cyl > 1 ? ` (${s.redlineRaw} before the long crank)` : '') },
   { id: 'rad', name: 'Radiator core', desc: '+35% heat exchange', base: 15, growth: 1.17, cool: true,
     now: s => `sheds ${fmt(s.K)} kW per °C` },
   { id: 'fan', name: 'Cooling fan', desc: '+30% airflow', base: 120, growth: 1.2, cool: true,
@@ -373,7 +373,9 @@ const UPGRADES = [
 const freshLevels = () => Object.fromEntries(UPGRADES.map(u => [u.id, u.id === 'cyl' ? 1 : 0]));
 const isMaxed = u => u.max !== undefined && L[u.id] >= u.max;
 const isUnlocked = u => !u.unlock || u.unlock();
-const costOf = u => u.base * Math.pow(u.growth, u.id === 'cyl' ? L.cyl - 1 : L[u.id]);
+// each extra cylinder needs its own copy of a per-piston part, so those get pricier (bought levels are kept)
+const pistonCost = () => 1 + 0.4 * (L.cyl - 1);
+const costOf = u => u.base * Math.pow(u.growth, u.id === 'cyl' ? L.cyl - 1 : L[u.id]) * (u.perPiston ? pistonCost() : 1);
 
 let L = freshLevels(), money = 0, earned = 0, knowhow = FIXED_SEED ? 0 : saved.get('knowhow', 0);
 let rpm = 0, temp = 20, throttle = 0, power = 0, income = 0, heatGen = 0, heatOut = 0, torque = 0, derate = 1;
@@ -384,11 +386,13 @@ let puffs = [], steam = [], appear = [1, 1, 1, 1, 1, 1, 1, 1], lastCycle = [];
 let view = null;
 
 function stats() {
-  const redline = 1800 + 400 * L.crank;
+  // a longer crank flexes more: each extra cylinder costs 6% of the redline, forged crank levels win it back
+  const redlineRaw = 1800 + 400 * L.crank, crankLoss = 1 - 0.06 * (L.cyl - 1);
+  const redline = Math.round(redlineRaw * crankLoss / 10) * 10;
   const idleRaw = 800 * (1 + 0.1 * L.cam);
   return {
     tqCyl: 12 * (1 + 0.25 * L.bore) * (1 + 0.3 * L.inj) * (1 + 0.6 * L.turbo) * (1 + 0.06 * L.spark) * (1 + 0.06 * L.overlap) * (1 + 0.05 * L.pin),
-    redline, idleRaw, idle: Math.min(redline, idleRaw),
+    redline, redlineRaw, crankLoss, idleRaw, idle: Math.min(redline, idleRaw),
     K: 0.016 * (1 + 0.35 * L.rad) * (1 + 0.3 * L.fan) * (1 + 0.3 * L.pump) * (1 + 0.3 * (L.cyl - 1)),
     heatRatio: (1 + 0.25 * L.turbo) * (1 - 0.04 * L.spark) * (1 - 0.08 * L.pin),
     mult: 1 + 0.1 * knowhow,
@@ -512,7 +516,7 @@ function buy(index) {
   noise(0.08, 0.15, 3000);
   if (u.id === 'cyl') {
     appear[L.cyl - 1] = 0;
-    toast(`Cylinder ${L.cyl} bolted on`);
+    toast(`Cylinder ${L.cyl} bolted on · redline -6%, per-piston parts cost more`);
     [330, 415, 494, 660].forEach((f, i) => setTimeout(() => sound(f, 0.3, 'triangle', f, 0.07), i * 70));
   } else if (u.id === 'throttle') {
     toast('Throttle fitted: hold REV or Space to rev');
@@ -575,7 +579,7 @@ function update(dt) {
   throttle = THREE.MathUtils.damp(throttle, want, want > throttle ? 1.8 : 1.5, dt);
   derate = THREE.MathUtils.clamp(1 - (temp - DERATE_AT) / 25, 0.08, 1);
   const target = (s.idle + (s.redline - s.idle) * throttle) * derate;
-  const inertia = 1 + L.crank * 0.04;
+  const inertia = 1 + L.crank * 0.04 + (L.cyl - 1) * 0.05;
   // a capped climb and a slow fall, so a rev is a long rising note rather than a snap
   const climb = (450 + 0.12 * s.redline) / inertia, fall = 650 / inertia;    // rpm per second
   rpm += THREE.MathUtils.clamp((target - rpm) * 1.6, -fall, climb) * dt;
