@@ -33,6 +33,12 @@
   #rebuild .k { color: var(--magenta); border-color: color-mix(in srgb, var(--magenta) 50%, transparent); }
   #rebuild.afford { border-color: var(--magenta); }
   #rebuild.afford .c { color: var(--magenta); }
+  #rev { position: fixed; bottom: 34px; right: calc(var(--shopw, 340px) + 40px); width: 116px; height: 116px; border-radius: 50%; font: inherit; font-size: 22px; font-weight: bold; letter-spacing: 3px; cursor: pointer; user-select: none; touch-action: none;
+    color: var(--green); border: 3px solid var(--green); background: radial-gradient(circle, color-mix(in srgb, var(--green) calc(var(--t, 0) * 55%), var(--background)) 0 62%, color-mix(in srgb, var(--background) 85%, var(--foreground)) 64%); box-shadow: 0 0 calc(var(--t, 0) * 28px) color-mix(in srgb, var(--green) 60%, transparent); transition: transform .06s; }
+  #rev small { display: block; font-size: 11px; font-weight: normal; letter-spacing: 1px; opacity: .75; margin-top: 2px; }
+  #rev:active, #rev.held { transform: scale(.94); }
+  #rev.locked { color: color-mix(in srgb, var(--foreground) 40%, var(--background)); border-color: color-mix(in srgb, var(--foreground) 25%, transparent); cursor: default; box-shadow: none; }
+  #rev.hot { color: var(--red); border-color: var(--red); }
   #toast { position: fixed; left: calc((100% - var(--shopw, 340px)) / 2); top: 78px; transform: translateX(-50%); padding: 8px 18px; border-radius: 8px; font-size: 16px; pointer-events: none; opacity: 0; transition: opacity .25s; background: color-mix(in srgb, var(--background) 85%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); white-space: nowrap; }
   #toast.show { opacity: 1; }
   #settings { position: fixed; top: 64px; right: calc(var(--shopw, 340px) + 30px); display: none; padding: 16px 20px; border-radius: 10px; background: color-mix(in srgb, var(--background) 92%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent); font-size: 15px; min-width: 240px; }
@@ -63,6 +69,7 @@
 </div>
 <div id="shop"></div>
 <div id="toast"></div>
+<button id="rev"><span>REV</span><small id="rev-sub">hold</small></button>
 <div id="settings">
   <h3>SETTINGS</h3>
   <label>Sound <button id="sound-btn">ON</button></label>
@@ -96,7 +103,7 @@
   <h1>CONTROLS</h1>
   <table>
     <tr><td class="key">1 – 0 / click</td><td>Buy the part in that row</td></tr>
-    <tr><td class="key">Space / hold mouse</td><td>Rev the engine (after the throttle pedal)</td></tr>
+    <tr><td class="key">Space / REV button</td><td>Rev the engine (after the throttle pedal)</td></tr>
     <tr><td class="key">R</td><td>Rebuild: reset the run for permanent know-how</td></tr>
     <tr><td class="key">O</td><td>Settings</td></tr>
     <tr><td class="key">Esc / P</td><td>Pause, resume, back to all games</td></tr>
@@ -348,7 +355,7 @@ const UPGRADES = [
     unlock: () => L.rad >= 4, needs: 'Radiator core Lv 4' },
   { id: 'turbo', name: 'Turbocharger', desc: '+60% torque, +25% heat', base: 3000, growth: 1.6,
     unlock: () => L.cyl >= 2, needs: '2 cylinders' },
-  { id: 'throttle', name: 'Throttle pedal', desc: 'Hold Space or the mouse to rev', base: 250, growth: 1, max: 1,
+  { id: 'throttle', name: 'Throttle pedal', desc: 'Hold REV, Space or the mouse to rev', base: 250, growth: 1, max: 1,
     unlock: () => L.cam >= 1, needs: 'Sport camshaft Lv 1' },
 ];
 const freshLevels = () => Object.fromEntries(UPGRADES.map(u => [u.id, u.id === 'cyl' ? 1 : 0]));
@@ -360,7 +367,7 @@ let L = freshLevels(), money = 0, earned = 0, knowhow = FIXED_SEED ? 0 : saved.g
 let rpm = 0, temp = 20, throttle = 0, power = 0, income = 0, heatGen = 0, heatOut = 0, torque = 0, derate = 1;
 let volume = saved.get('volume', 0.7), rumble = saved.get('rumble', 1);
 let crankDeg = 0, flow = 0, fanAngle = 0, turboAngle = 0, clock = 0, saveTimer = 0, alarmTimer = 0;
-let confirmUntil = 0, toastUntil = 0, shopTimer = 0, revPointer = false;
+let confirmUntil = 0, toastUntil = 0, shopTimer = 0, revPointer = false, revButton = false;
 let puffs = [], steam = [], appear = [1, 1, 1, 1, 1, 1, 1, 1], lastCycle = [];
 let view = null;
 
@@ -411,8 +418,15 @@ function build() {
   };
   const down = e => { if (e.button === 0) revPointer = true; };
   renderer.domElement.addEventListener('pointerdown', down);
-  addEventListener('pointerup', () => { revPointer = false; });
-  addEventListener('blur', () => { revPointer = false; });
+  const rev = $('rev');
+  rev.addEventListener('pointerdown', e => {
+    _unlockSound();
+    if (!L.throttle) return toast('Fit the throttle pedal (part 0) to rev');
+    revButton = true; rev.setPointerCapture(e.pointerId);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) rev.addEventListener(ev, () => { revButton = false; });
+  addEventListener('pointerup', () => { revPointer = false; revButton = false; });
+  addEventListener('blur', () => { revPointer = false; revButton = false; });
   addEventListener('pagehide', persist);
 }
 
@@ -489,7 +503,7 @@ function buy(index) {
     toast(`Cylinder ${L.cyl} bolted on`);
     [330, 415, 494, 660].forEach((f, i) => setTimeout(() => sound(f, 0.3, 'triangle', f, 0.07), i * 70));
   } else if (u.id === 'throttle') {
-    toast('Throttle fitted: hold Space or the mouse to rev');
+    toast('Throttle fitted: hold REV or Space to rev');
     sound(440, 0.2, 'triangle', 880, 0.08);
   } else sound(620 + Math.min(L[u.id], 40) * 12, 0.08, 'triangle', 990, 0.07);
   persist();
@@ -544,7 +558,7 @@ function refreshShop() {
 // ---- simulation --------------------------------------------------------------------------------
 function update(dt) {
   const s = stats();
-  const want = L.throttle && (isHeld('action') || revPointer) ? 1 : 0;
+  const want = L.throttle && (isHeld('action') || revPointer || revButton) ? 1 : 0;
   throttle = THREE.MathUtils.damp(throttle, want, want > throttle ? 5 : 2.5, dt);
   derate = THREE.MathUtils.clamp(1 - (temp - DERATE_AT) / 25, 0.08, 1);
   const target = (s.idle + (s.redline - s.idle) * throttle) * derate;
@@ -666,6 +680,12 @@ function draw(dt) {
   _setText($('money'), '$' + fmt(money));
   _setText($('rate'), `$${fmt(income)} / s${knowhow ? `  ·  ×${(1 + 0.1 * knowhow).toFixed(1)} know-how` : ''}`);
   _setText($('sound-btn'), _muted ? 'OFF' : 'ON');
+  const rev = $('rev');
+  rev.classList.toggle('locked', !L.throttle);
+  rev.classList.toggle('held', revButton);
+  rev.classList.toggle('hot', temp > DERATE_AT);
+  rev.style.setProperty('--t', throttle.toFixed(3));
+  _setText($('rev-sub'), !L.throttle ? 'locked' : temp > DERATE_AT ? 'too hot' : revButton || throttle > 0.05 ? `${Math.round(rpm)}` : 'hold');
   shopTimer -= dt;
   if (shopTimer <= 0) { shopTimer = 0.12; refreshShop(); }
 }
@@ -970,7 +990,7 @@ function drawGauges(c, W, H) {
     ['TORQUE', `${fmt(torque)} Nm`, P.foreground],
     ['HEAT IN / OUT', `${fmt(heatGen)} / ${fmt(Math.max(0, heatOut))} kW`, heatGen > heatOut * 1.05 && temp > 90 ? P.orange : P.foreground],
     ['CYLINDERS', `${L.cyl}`, P.foreground],
-    [L.throttle ? 'THROTTLE' : 'INCOME', L.throttle ? `${Math.round(throttle * 100)}%  (hold Space)` : `$${fmt(income)}/s`, throttle > 0.05 ? P.green : P.foreground],
+    [L.throttle ? 'THROTTLE' : 'INCOME', L.throttle ? `${Math.round(throttle * 100)}%  (hold REV)` : `$${fmt(income)}/s`, throttle > 0.05 ? P.green : P.foreground],
   ];
   c.textAlign = 'left'; c.textBaseline = 'middle';
   rows.forEach(([k, v, col], i) => {
