@@ -7,7 +7,10 @@ let crankDeg = 0, flow = 0, fanAngle = 0, turboAngle = 0, clock = 0, saveTimer =
 let confirmUntil = 0, toastUntil = 0, shopTimer = 0, revPointer = false, revButton = false;
 let puffs = [], steam = [], appear = [1, 1, 1, 1, 1, 1, 1, 1], lastCycle = [];
 let view = null;
-let incomeAvg = 0, rebuildSeen = -1;   // smoothed $/s for the rebuild ETA; last rebuild value toasted (-1 = resync quietly)
+let incomeAvg = 0, rebuildSeen = -1;
+// engine feel: fuel cut on the rev limiter, turbo boost (0..1), cold-start crank / catch / flare, idle hunting
+let fuelCut = false, boost = 0, blowoff = 0, crankLeft = 0, crankT = 0, flare = 0, catchMiss = 0;
+let hunt = 0, huntGoal = 0, huntTimer = 0;   // smoothed $/s for the rebuild ETA; last rebuild value toasted (-1 = resync quietly)
 
 function stats() {
   // a longer crank flexes more: each extra cylinder costs 6% of the redline, forged crank levels win it back
