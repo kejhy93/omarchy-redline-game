@@ -1,0 +1,269 @@
+'use strict';
+
+// ---- drawing -----------------------------------------------------------------------------------
+const S = 3.2, R = 0.75, ROD = 2.6;
+const layout = n => {
+  const fanR = L.fan ? Math.min(2.1, 1.5 + 0.03 * L.fan) : 0;
+  const xR = -S / 2 - 2.9, xF = (n - 1) * S + S / 2 + 2.0;
+  return { n, xR, xF, fanR, left: xR - 1 - (fanR ? fanR * 2 + 0.3 : 0.4), right: xF + 3.4, top: -8.6, bottom: 3.3 };
+};
+
+function render2D(dt) {
+  const c = ctx, W = cv.width, H = cv.height;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.fillStyle = P.background;
+  c.fillRect(0, 0, W, H);
+
+  // fit the engine into the space left of the shop, above the gauges; ease when it grows
+  const shopW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--shopw')) || 340;
+  const ax = 20, ay = 90, aw = innerWidth - shopW - 50, ah = innerHeight - ay - 175;
+  const lay = layout(L.cyl);
+  const goal = [lay.left, lay.right, lay.top, lay.bottom];
+  if (!view) view = goal.slice();
+  else for (let i = 0; i < 4; i++) view[i] = THREE.MathUtils.damp(view[i], goal[i], 3, dt);
+  const [vl, vr, vt, vb] = view;
+  const scale = Math.max(1, Math.min(aw / (vr - vl), ah / (vb - vt))) * DPR;
+  const ox = ax * DPR + (aw * DPR - (vr - vl) * scale) / 2 - vl * scale;
+  const oy = ay * DPR + (ah * DPR - (vb - vt) * scale) / 2 - vt * scale;
+  const px = n => n * DPR / scale;
+  const toScreen = (x, y) => [x * scale + ox, y * scale + oy];
+
+  // blueprint grid over the whole window
+  c.setTransform(scale, 0, 0, scale, ox, oy);
+  const x0 = Math.floor(-ox / scale), x1 = Math.ceil((W - ox) / scale), y0 = Math.floor(-oy / scale), y1 = Math.ceil((H - oy) / scale);
+  c.lineWidth = px(1);
+  for (let pass = 0; pass < 2; pass++) {
+    c.strokeStyle = rgba(P.muted, pass ? (LIGHT ? 0.55 : 0.5) : (LIGHT ? 0.25 : 0.22));
+    c.beginPath();
+    for (let x = x0; x <= x1; x++) if ((x % 5 === 0) === !!pass) { c.moveTo(x, y0); c.lineTo(x, y1); }
+    for (let y = y0; y <= y1; y++) if ((y % 5 === 0) === !!pass) { c.moveTo(x0, y); c.lineTo(x1, y); }
+    c.stroke();
+  }
+
+  const heat = THREE.MathUtils.clamp((temp - 50) / 70, 0, 1);
+  const fg = P.foreground, line = mix(fg, P.red, Math.max(0, heat - 0.35) * 1.4);
+  const fill = mix(P.background, fg, LIGHT ? 0.07 : 0.08), fill2 = mix(P.background, fg, LIGHT ? 0.13 : 0.15);
+  const coolHot = mix(P.cyan, P.red, heat), coolCold = mix(P.cyan, P.red, heat * 0.45);
+  const n = L.cyl, end = (n - 1) * S, { xR, xF, fanR } = lay;
+  const bw = 1.9 * (1 + Math.min(0.24, 0.012 * L.bore));
+  const strokeRect = (x, y, w, h, f, s, lw = 2) => { if (f) { c.fillStyle = f; c.fillRect(x, y, w, h); } if (s) { c.strokeStyle = s; c.lineWidth = px(lw); c.strokeRect(x, y, w, h); } };
+  const circle = (x, y, r, f, s, lw = 2) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); if (f) { c.fillStyle = f; c.fill(); } if (s) { c.strokeStyle = s; c.lineWidth = px(lw); c.stroke(); } };
+  const poly = (pts, s, w, dash) => {
+    c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
+    c.strokeStyle = s; c.lineWidth = w; c.lineJoin = 'round'; c.lineCap = 'round';
+    if (dash) { c.setLineDash(dash); c.lineDashOffset = -flow; }
+    c.stroke(); c.setLineDash([]);
+  };
+  const labels = [];
+  const label = (text, x, y, color = P.muted, size = 11, align = 'center') => labels.push({ text, x, y, color, size, align });
+
+  // ---- cooling loop: pipes behind everything
+  const hotPipe = [[-S / 2, -5.0], [xR + 1.4, -5.0], [xR + 1.4, -5.8], [xR + 0.8, -5.8]];
+  const pumpX = -S / 2 - 1.1;
+  const coldPipe = [[xR + 0.8, 0.6], [-S / 2 - 0.45, 0.6], [-S / 2 - 0.45, -1.8], [-S / 2, -1.8]];
+  for (const [pts, col] of [[hotPipe, coolHot], [coldPipe, coolCold]]) {
+    poly(pts, mix(P.background, fg, 0.25), 0.42);
+    poly(pts, mix(P.background, col, 0.45), 0.3);
+    poly(pts, col, 0.14, [0.22, 0.3]);
+  }
+
+  // radiator: the heat exchanger. More core rows with every level.
+  const rTop = -6.2, rBot = 1.0;
+  strokeRect(xR - 0.8, rTop, 1.6, 0.7, fill2, line);
+  strokeRect(xR - 0.8, rBot - 0.7, 1.6, 0.7, fill2, line);
+  const coreGrad = c.createLinearGradient(0, rTop + 0.7, 0, rBot - 0.7);
+  coreGrad.addColorStop(0, rgba(coolHot, 0.35)); coreGrad.addColorStop(1, rgba(coolCold, 0.2));
+  strokeRect(xR - 0.7, rTop + 0.7, 1.4, rBot - rTop - 1.4, coreGrad, fg, 1.5);
+  const fins = Math.min(34, 6 + L.rad);
+  c.strokeStyle = rgba(fg, 0.6); c.lineWidth = px(1); c.beginPath();
+  for (let i = 1; i < fins; i++) { const y = rTop + 0.7 + (rBot - rTop - 1.4) * i / fins; c.moveTo(xR - 0.7, y); c.lineTo(xR + 0.7, y); }
+  c.stroke();
+  c.strokeStyle = rgba(coolHot, 0.8); c.lineWidth = px(1.5); c.beginPath();
+  for (const dx of [-0.35, 0, 0.35]) { c.moveTo(xR + dx, rTop + 0.7); c.lineTo(xR + dx, rBot - 0.7); }
+  c.stroke();
+  label(`RADIATOR ${L.rad ? 'LV ' + L.rad : 'STOCK'}`, xR, rTop - 0.45);
+
+  // fan in front of the radiator
+  if (fanR) {
+    const fx = xR - 1.1 - fanR, fy = (rTop + rBot) / 2;
+    circle(fx, fy, fanR, rgba(P.cyan, 0.06), mix(fg, P.cyan, 0.4), 1.5);
+    const blades = 3 + Math.min(L.fan, 5);
+    c.fillStyle = rgba(P.cyan, LIGHT ? 0.45 : 0.35); c.strokeStyle = P.cyan; c.lineWidth = px(1.5);
+    for (let i = 0; i < blades; i++) {
+      const a = fanAngle + i * Math.PI * 2 / blades;
+      c.beginPath(); c.moveTo(fx, fy);
+      c.quadraticCurveTo(fx + Math.cos(a - 0.5) * fanR * 0.7, fy + Math.sin(a - 0.5) * fanR * 0.7, fx + Math.cos(a) * fanR * 0.9, fy + Math.sin(a) * fanR * 0.9);
+      c.quadraticCurveTo(fx + Math.cos(a + 0.35) * fanR * 0.5, fy + Math.sin(a + 0.35) * fanR * 0.5, fx, fy);
+      c.fill(); c.stroke();
+    }
+    circle(fx, fy, 0.22, fill2, fg);
+    c.strokeStyle = rgba(P.cyan, 0.35); c.lineWidth = px(1.5); c.setLineDash([0.2, 0.25]); c.lineDashOffset = -fanAngle * 0.3;
+    c.beginPath(); for (const dy of [-1, -0.3, 0.4, 1.1]) { c.moveTo(fx + fanR + 0.1, fy + dy * fanR * 0.6); c.lineTo(xR - 0.75, fy + dy * fanR * 0.6); } c.stroke(); c.setLineDash([]);
+    label(`FAN LV ${L.fan}`, fx, fy + fanR + 0.55);
+  }
+
+  // water pump on the return line
+  circle(pumpX, 0.6, 0.48, fill2, line);
+  c.strokeStyle = P.cyan; c.lineWidth = px(2); c.beginPath();
+  const pumpBlades = 4 + Math.min(L.pump, 4);
+  for (let i = 0; i < pumpBlades; i++) { const a = flow * 2.2 + i * Math.PI * 2 / pumpBlades; c.moveTo(pumpX, 0.6); c.lineTo(pumpX + Math.cos(a) * 0.38, 0.6 + Math.sin(a) * 0.38); }
+  c.stroke();
+  label(`PUMP${L.pump ? ' LV ' + L.pump : ''}`, pumpX, 1.55);
+
+  // steam when it boils
+  for (const p of steam) circle(xR + p.x, rTop + p.y, 0.08 + p.life * 0.22, rgba(fg, 0.22 * (1 - p.life / p.max) ** 2));
+
+  // ---- exhaust: manifold over the heads into the collector, then turbo or tailpipe
+  const exCol = mix(fg, P.orange, 0.35 + heat * 0.5), collY = -7.5, tailY = L.turbo ? -6.8 : collY;
+  for (let i = 0; i < n; i++) {
+    c.globalAlpha = appear[i];
+    const x = i * S;
+    poly([[x + bw * 0.3, -5.5], [x + 1.3, -5.9], [x + 1.3, collY]], mix(P.background, exCol, 0.6), 0.34);
+  }
+  c.globalAlpha = 1;
+  const tailStart = L.turbo ? xF + 0.95 : xF + 0.2;
+  poly([[1.3, collY], [L.turbo ? xF : xF + 0.2, collY], ...(L.turbo ? [[xF, tailY]] : [])], mix(P.background, exCol, 0.6), 0.4);
+  poly([[tailStart, tailY], [xF + 2.6, tailY]], mix(P.background, exCol, 0.6), 0.4);
+  for (const p of puffs) circle(xF + 2.7 + p.x, tailY + p.y, 0.1 + p.life * 0.3, rgba(LIGHT ? P.muted : fg, 0.3 * (1 - p.life / p.max) ** 2));
+  if (L.turbo) {
+    // turbo snail: volute spiral and a fast impeller
+    c.beginPath();
+    for (let a = 0; a <= Math.PI * 2.1; a += 0.1) { const r = 0.6 + a * 0.07; c.lineTo(xF + Math.cos(a) * r, tailY + Math.sin(a) * r); }
+    c.fillStyle = rgba(P.magenta, 0.12); c.fill();
+    c.strokeStyle = P.magenta; c.lineWidth = px(2.5); c.stroke();
+    c.strokeStyle = mix(P.magenta, fg, 0.3); c.lineWidth = px(1.5); c.beginPath();
+    for (let i = 0; i < 7; i++) { const a = turboAngle + i * Math.PI * 2 / 7; c.moveTo(xF, tailY); c.quadraticCurveTo(xF + Math.cos(a + 0.6) * 0.3, tailY + Math.sin(a + 0.6) * 0.3, xF + Math.cos(a) * 0.5, tailY + Math.sin(a) * 0.5); }
+    c.stroke();
+    label(`TURBO LV ${L.turbo}`, xF, tailY - 1.25, P.magenta);
+  }
+
+  // ---- engine block, heads, cams
+  strokeRect(-S / 2, -4.6, end + S, 3.4, fill, line, 2.5);
+  // water jacket between and beside the bores
+  c.fillStyle = rgba(coolHot, 0.35);
+  for (let i = 0; i <= n; i++) c.fillRect(i * S - S / 2 - 0.09, -4.35, 0.18, 2.8);
+  c.fillRect(-S / 2 + 0.1, -4.5, end + S - 0.2, 0.12);
+
+  const order = FIRING_ORDERS[n - 1];
+  for (let i = 0; i < n; i++) {
+    const x = i * S, a = appear[i];
+    c.globalAlpha = a;
+    const phase = (((crankDeg - order.indexOf(i) * 720 / n) % 720) + 720) % 720;
+    const th = phase * Math.PI / 180;
+    const pinX = x + R * Math.sin(th), pinY = -R * Math.cos(th);
+    const e = L.pin ? 0.16 : 0;                                   // desaxé: wrist pin off the bore's centre line
+    const pistonY = -(R * Math.cos(th) + Math.sqrt(ROD * ROD - (R * Math.sin(th) - e) ** 2));
+    const adv = 5 * L.spark, sinceSpark = (phase + adv) % 720;   // spark fires adv° before TDC
+    const top = pistonY - 0.55;
+    // bore
+    strokeRect(x - bw / 2, -4.5, bw, 3.25, P.background, line, 1.5);
+    // combustion: bright on the power stroke
+    const burn = sinceSpark < 20 ? sinceSpark / 20 : sinceSpark < 140 + adv ? 1 - (sinceSpark - 20) / (120 + adv) : 0;
+    if (burn > 0) {
+      const g = c.createLinearGradient(0, -4.5, 0, top);
+      g.addColorStop(0, rgba(P.yellow, 0.95 * burn)); g.addColorStop(1, rgba(P.orange, 0.5 * burn));
+      c.fillStyle = g; c.fillRect(x - bw / 2 + 0.03, -4.5, bw - 0.06, top + 4.5);
+    }
+    // intake charge (cool blue) on the intake stroke
+    if (phase > 360 && phase < 540) { c.fillStyle = rgba(P.cyan, 0.18 * Math.sin((phase - 360) / 180 * Math.PI)); c.fillRect(x - bw / 2 + 0.03, -4.5, bw - 0.06, top + 4.5); }
+    // head
+    strokeRect(x - S / 2 + 0.06, -5.9, S - 0.12, 1.3, fill2, line, 2);
+    // valves: exhaust opens 180–360, intake 360–540
+    const ov = 10 * L.overlap;                                    // exhaust closes late, intake opens early
+    const lift = (start, len) => { const t = (((phase - start) % 720) + 720) % 720; return t < len ? Math.sin(t / len * Math.PI) * 0.32 : 0; };
+    const exLift = lift(180 - ov, 180 + 2 * ov), inLift = lift(360 - ov, 180 + 2 * ov);
+    for (const [vx, lift, col] of [[x - bw * 0.27, inLift, P.cyan], [x + bw * 0.27, exLift, P.orange]]) {
+      c.strokeStyle = col; c.lineWidth = px(2.5); c.beginPath();
+      c.moveTo(vx, -6.25 + lift); c.lineTo(vx, -4.62 + lift);
+      c.moveTo(vx - 0.26, -4.6 + lift); c.lineTo(vx + 0.26, -4.6 + lift);
+      c.stroke();
+      // cam lobe above the valve, turning at half crank speed
+      const ca = (phase - (col === P.cyan ? 450 : 270)) * Math.PI / 360 + Math.PI / 2;   // lobe points at the valve mid-lift
+      c.save(); c.translate(vx, -6.65); c.rotate(ca);
+      c.beginPath(); c.arc(0, 0, 0.22, Math.PI * 0.2, Math.PI * 1.8); c.lineTo(0.38, 0); c.closePath();
+      c.fillStyle = fill2; c.fill(); c.strokeStyle = fg; c.lineWidth = px(1.5); c.stroke();
+      c.restore();
+    }
+    // spark plug and its spark
+    strokeRect(x - 0.1, -6.15, 0.2, 0.55, mix(P.background, fg, 0.4), fg, 1);
+    if (sinceSpark < 24) {
+      c.strokeStyle = P.yellow; c.lineWidth = px(2); c.beginPath();
+      for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + clock * 20; c.moveTo(x, -4.65); c.lineTo(x + Math.cos(a) * 0.22, -4.65 + Math.sin(a) * 0.22); }
+      c.stroke();
+    }
+    // piston, rings, wrist pin
+    const pw = bw - 0.1;
+    strokeRect(x - pw / 2, top, pw, 1.1, mix(P.background, P.accent, LIGHT ? 0.3 : 0.35), P.accent, 2);
+    c.strokeStyle = rgba(P.accent, 0.8); c.lineWidth = px(1.2); c.beginPath();
+    for (const dy of [0.14, 0.26, 0.38]) { c.moveTo(x - pw / 2, top + dy); c.lineTo(x + pw / 2, top + dy); }
+    c.stroke();
+    // con rod
+    poly([[x + e, pistonY], [pinX, pinY]], mix(fg, P.background, 0.25), 0.3);
+    poly([[x + e, pistonY], [pinX, pinY]], fill2, 0.14);
+    circle(x + e, pistonY, 0.13, P.background, e ? P.yellow : fg, 1.5);
+    // crank web, counterweight, pin
+    circle(x, 0, 1.0, mix(P.background, P.muted, 0.35), line, 1.5);
+    c.beginPath();
+    const cwA = Math.atan2(-pinY, -(pinX - x));   // opposite the pin
+    c.moveTo(x, 0); c.arc(x, 0, 0.95, cwA - 1.0, cwA + 1.0); c.closePath();
+    c.fillStyle = mix(P.background, P.muted, 0.8); c.fill();
+    circle(pinX, pinY, 0.28, fill2, fg, 2);
+    circle(x, 0, 0.2, fg);
+    label(`CYL ${i + 1}`, x, 2.95, burn > 0.3 ? P.orange : P.muted);
+  }
+  c.globalAlpha = 1;
+  // cam cover and camshaft line
+  c.strokeStyle = line; c.lineWidth = px(2); c.beginPath();
+  c.roundRect(-S / 2 + 0.06, -7.05, end + S - 0.12, 1.15, 0.4); c.stroke();
+  // crankcase and oil pan
+  c.beginPath(); c.roundRect(-S / 2, -1.2, end + S, 2.6, [0, 0, 0.5, 0.5]);
+  c.strokeStyle = line; c.lineWidth = px(2.5); c.stroke();
+  c.beginPath(); c.moveTo(-S / 2 + 0.2, 1.4); c.lineTo(-S / 2 + 0.6, 2.4); c.lineTo(end + S / 2 - 0.6, 2.4); c.lineTo(end + S / 2 - 0.2, 1.4); c.stroke();
+  c.beginPath();
+  for (let x = -S / 2 + 0.45; x <= end + S / 2 - 0.45; x += 0.1) c.lineTo(x, 1.9 + Math.sin(x * 3 + clock * 4) * 0.04 * Math.min(1, rpm / 800));
+  c.strokeStyle = rgba(P.yellow, 0.7); c.lineWidth = px(1.5); c.stroke();
+  // crankshaft main line through to the flywheel
+  poly([[-S / 2 - 0.25, 0], [xF, 0]], mix(fg, P.background, 0.2), 0.18);
+
+  // flywheel: bigger with the forged crank
+  const fr = 1.45 + Math.min(0.5, 0.05 * L.crank), rot = crankDeg * Math.PI / 180;
+  circle(xF, 0, fr, fill2, fg, 2.5);
+  c.strokeStyle = rgba(fg, 0.7); c.lineWidth = px(1.2); c.beginPath();
+  for (let i = 0; i < 40; i++) { const a = rot + i * Math.PI / 20; c.moveTo(xF + Math.cos(a) * fr, Math.sin(a) * fr); c.lineTo(xF + Math.cos(a) * (fr - 0.14), Math.sin(a) * (fr - 0.14)); }
+  c.stroke();
+  c.strokeStyle = P.accent; c.lineWidth = px(3); c.beginPath();
+  for (let i = 0; i < 5; i++) { const a = rot + i * Math.PI * 2 / 5; c.moveTo(xF + Math.cos(a) * 0.3, Math.sin(a) * 0.3); c.lineTo(xF + Math.cos(a) * (fr - 0.3), Math.sin(a) * (fr - 0.3)); }
+  c.stroke();
+  circle(xF, 0, fr - 0.3, null, rgba(fg, 0.5), 1);
+  circle(xF, 0, 0.3, fg);
+  label(`FLYWHEEL${L.crank ? ' LV ' + L.crank : ''}`, xF, fr + 0.6);
+
+  // throttle body: lights up when revving
+  if (L.throttle) {
+    const tx = -S / 2 + 0.6, ty = -7.6;
+    c.strokeStyle = mix(fg, P.green, throttle); c.lineWidth = px(2);
+    c.beginPath(); c.arc(tx, ty, 0.3, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); const ta = Math.PI / 2 - throttle * Math.PI / 2.2; c.moveTo(tx - Math.cos(ta) * 0.3, ty - Math.sin(ta) * 0.3); c.lineTo(tx + Math.cos(ta) * 0.3, ty + Math.sin(ta) * 0.3); c.stroke();
+    label('THROTTLE', tx, ty - 0.6, throttle > 0.1 ? P.green : P.muted);
+  }
+
+  // labels in screen space so they stay crisp
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.textBaseline = 'middle';
+  for (const l of labels) {
+    const [sx, sy] = toScreen(l.x, l.y);
+    c.font = `${Math.round(l.size * DPR)}px ui-monospace, monospace`;
+    c.textAlign = l.align; c.fillStyle = l.color;
+    c.fillText(l.text, sx, sy);
+  }
+
+  // overheat banner
+  if (temp > DERATE_AT && Math.floor(clock * 2.5) % 2 === 0) {
+    const [sx] = toScreen((vl + vr) / 2, 0);
+    c.font = `bold ${Math.round(20 * DPR)}px ui-monospace, monospace`;
+    c.textAlign = 'center'; c.fillStyle = P.red;
+    c.fillText(`OVERHEATING · ECU CUT ${Math.round((1 - derate) * 100)}% RPM · ADD COOLING`, sx, (ay - 6) * DPR);
+  }
+
+  drawGauges(c, W, H);
+}

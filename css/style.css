@@ -1,0 +1,54 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
+canvas { display: block; }
+#hud { position: fixed; inset: 14px 20px auto 20px; display: flex; justify-content: space-between; align-items: flex-start; font-size: 16px; pointer-events: none; }
+#money { font-size: 34px; font-weight: bold; color: var(--green); letter-spacing: 1px; }
+#rate { font-size: 15px; }
+#hud-right { display: flex; gap: 16px; align-items: center; margin-right: calc(var(--shopw, 340px) + 6px); }
+#hud button, #settings button { pointer-events: auto; font: inherit; font-size: 14px; color: var(--foreground); background: color-mix(in srgb, var(--background) 80%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--foreground) 25%, transparent); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+#hud button:hover, #settings button:hover { border-color: var(--accent); }
+#shop { position: fixed; top: 14px; right: 14px; bottom: 14px; width: var(--shopw, 340px); overflow-y: auto; display: flex; flex-direction: column; gap: 4px; scrollbar-width: thin; }
+#shop h2 { margin: 2px 4px 4px; font-size: 13px; letter-spacing: 3px; color: var(--accent); font-weight: normal; }
+.row { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 8px; padding: 4px 10px; border-radius: 8px; cursor: pointer; background: color-mix(in srgb, var(--background) 86%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); transition: border-color .15s, transform .08s; }
+.row:hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.row .k { grid-row: span 2; align-self: center; text-align: center; font-size: 13px; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 5px; padding: 2px 0; }
+.row .n { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.row .n b { font-weight: normal; color: color-mix(in srgb, var(--foreground) 55%, var(--background)); font-size: 12px; margin-left: 4px; }
+.row .c { text-align: right; font-size: 14px; color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
+.row .d { grid-column: 2 / 4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: color-mix(in srgb, var(--foreground) 60%, var(--background)); }
+.row.afford { border-color: color-mix(in srgb, var(--green) 55%, transparent); }
+.row.afford .c { color: var(--green); }
+.row.locked { opacity: .4; cursor: default; }
+.row.maxed .c { color: var(--accent); }
+.row.maxed.once .d, .row.locked .d { display: none; }
+.row.maxed.once .k, .row.locked .k { grid-row: auto; }
+.row.cool .k { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 50%, transparent); }
+.row.tune .k { color: var(--yellow); border-color: color-mix(in srgb, var(--yellow) 50%, transparent); }
+#shop h2 + .row, .row + h2 { margin-top: 2px; }
+.row.bump { transform: scale(.97); }
+#rebuild { margin-top: auto; position: sticky; bottom: 0; background: color-mix(in srgb, var(--background) 80%, var(--foreground)); }
+#rebuild .k { color: var(--magenta); border-color: color-mix(in srgb, var(--magenta) 50%, transparent); }
+#rebuild.afford { border-color: var(--magenta); }
+#rebuild.afford .c { color: var(--magenta); }
+#rev { --k: 1; position: fixed; left: calc(24px * var(--k)); bottom: calc(28px * var(--k)); width: calc(116px * var(--k)); height: calc(116px * var(--k)); padding: 0; border-radius: 50%; font: inherit; font-size: calc(22px * var(--k)); font-weight: bold; letter-spacing: 3px; cursor: pointer; user-select: none; touch-action: none;
+  color: var(--green); border: 3px solid var(--green); background: radial-gradient(circle, color-mix(in srgb, var(--green) calc(var(--t, 0) * 55%), var(--background)) 0 62%, color-mix(in srgb, var(--background) 85%, var(--foreground)) 64%); box-shadow: 0 0 calc(var(--t, 0) * 28px) color-mix(in srgb, var(--green) 60%, transparent); transition: transform .06s; }
+#rev small { display: block; font-size: calc(11px * var(--k)); font-weight: normal; letter-spacing: 1px; opacity: .75; margin-top: 2px; }
+#rev:active, #rev.held { transform: scale(.94); }
+#rev.locked { color: color-mix(in srgb, var(--foreground) 40%, var(--background)); border-color: color-mix(in srgb, var(--foreground) 25%, transparent); cursor: default; box-shadow: none; }
+#rev.hot { color: var(--red); border-color: var(--red); }
+#toast { position: fixed; left: calc((100% - var(--shopw, 340px)) / 2); top: 78px; transform: translateX(-50%); padding: 8px 18px; border-radius: 8px; font-size: 16px; pointer-events: none; opacity: 0; transition: opacity .25s; background: color-mix(in srgb, var(--background) 85%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); white-space: nowrap; }
+#toast.show { opacity: 1; }
+#settings { position: fixed; top: 64px; right: calc(var(--shopw, 340px) + 30px); display: none; padding: 16px 20px; border-radius: 10px; background: color-mix(in srgb, var(--background) 92%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent); font-size: 15px; min-width: 240px; }
+#settings.show { display: block; }
+#settings h3 { margin: 0 0 12px; color: var(--accent); letter-spacing: 3px; font-size: 14px; font-weight: normal; }
+#settings label { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 10px 0; }
+#settings input[type=range] { accent-color: var(--accent); width: 130px; }
+#wipe { margin-top: 10px; color: var(--red) !important; }
+.screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
+.screen.show { display: grid; }
+.screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 88%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); }
+.screen button, .screen [data-click] { pointer-events: auto; }
+.screen h1 { margin: 0 0 16px; font-size: 64px; letter-spacing: 4px; color: var(--accent); }
+.screen p { margin: 8px 0; font-size: 18px; }
+.key { color: var(--accent); }
+.dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
+#help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 18px; text-align: left; }
