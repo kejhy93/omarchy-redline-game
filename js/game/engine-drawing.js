@@ -110,6 +110,19 @@ function render2D(dt) {
   c.stroke();
   label(`PUMP${L.pump ? ' LV ' + L.pump : ''}`, pumpX, 1.55);
 
+  // oil cooler below the radiator: hot oil out of the pan, through the fins, back in
+  if (L.oil) {
+    const oy = 1.75, ow = 1.5, oh = 0.75, oilCol = mix(P.yellow, P.red, heat * 0.6);
+    for (const [y, a] of [[oy + 0.2, 0.8], [oy + oh - 0.2, 0.5]])
+      poly([[-S / 2 + 0.3, y], [xR + ow / 2, y]], rgba(oilCol, a), 0.12, [0.16, 0.22]);
+    strokeRect(xR - ow / 2, oy, ow, oh, rgba(P.yellow, 0.12), line, 1.5);
+    const rows = Math.min(10, 3 + L.oil);
+    c.strokeStyle = rgba(fg, 0.55); c.lineWidth = px(1); c.beginPath();
+    for (let i = 1; i < rows; i++) { const x = xR - ow / 2 + ow * i / rows; c.moveTo(x, oy); c.lineTo(x, oy + oh); }
+    c.stroke();
+    label(`OIL COOLER LV ${L.oil}`, xR, oy + oh + 0.45);
+  }
+
   // steam when it boils
   for (const p of steam) circle(xR + p.x, rTop + p.y, 0.08 + p.life * 0.22, rgba(fg, 0.22 * (1 - p.life / p.max) ** 2));
 
@@ -135,6 +148,21 @@ function render2D(dt) {
     for (let i = 0; i < 7; i++) { const a = turboAngle + i * Math.PI * 2 / 7; c.moveTo(xF, tailY); c.quadraticCurveTo(xF + Math.cos(a + 0.6) * 0.3, tailY + Math.sin(a + 0.6) * 0.3, xF + Math.cos(a) * 0.5, tailY + Math.sin(a) * 0.5); }
     c.stroke();
     label(`TURBO LV ${L.turbo}`, xF, tailY - 1.25, P.magenta);
+  }
+  // intercooler: the turbo's hot charge air drops through it into the intake over the last head
+  if (L.ic) {
+    const ix = xF + 0.9, iy = -5.7, iw = 1.7, ih = 1.3, end2 = (n - 1) * S + S / 2;
+    const charge = mix(P.magenta, P.cyan, 0.6);
+    poly([[xF + 0.55, tailY + 0.5], [xF + 0.55, iy + 0.3], [ix, iy + 0.3]], mix(P.background, P.magenta, 0.55), 0.22);
+    poly([[ix, iy + ih - 0.3], [end2 + 0.1, iy + ih - 0.3]], mix(P.background, charge, 0.55), 0.22);
+    const g = c.createLinearGradient(ix, 0, ix + iw, 0);
+    g.addColorStop(0, rgba(P.magenta, 0.25)); g.addColorStop(1, rgba(P.cyan, 0.25));
+    strokeRect(ix, iy, iw, ih, g, mix(fg, P.cyan, 0.4), 1.5);
+    c.strokeStyle = rgba(fg, 0.5); c.lineWidth = px(1); c.beginPath();
+    const finsIC = 4 + 3 * L.ic;
+    for (let i = 1; i < finsIC; i++) { const x = ix + iw * i / finsIC; c.moveTo(x, iy + 0.08); c.lineTo(x, iy + ih - 0.08); }
+    c.stroke();
+    label(`INTERCOOLER LV ${L.ic}`, ix + iw / 2, iy + ih + 0.45, mix(P.cyan, P.magenta, 0.3));
   }
 
   // ---- engine block, heads, cams
@@ -247,6 +275,17 @@ function render2D(dt) {
     c.beginPath(); c.arc(tx, ty, 0.3, 0, Math.PI * 2); c.stroke();
     c.beginPath(); const ta = Math.PI / 2 - throttle * Math.PI / 2.2; c.moveTo(tx - Math.cos(ta) * 0.3, ty - Math.sin(ta) * 0.3); c.lineTo(tx + Math.cos(ta) * 0.3, ty + Math.sin(ta) * 0.3); c.stroke();
     label('THROTTLE', tx, ty - 0.6, throttle > 0.1 ? P.green : P.muted);
+  }
+
+  // ECU box on the cam cover: one lit lamp per map level, glowing red while it pulls power
+  if (L.ecu) {
+    const ex = 0.0, ey = -8.15, ew = 1.0, eh = 0.75, cutting = derate < 0.999;
+    c.strokeStyle = rgba(fg, 0.6); c.lineWidth = px(1); c.beginPath();
+    for (let i = 0; i < 5; i++) { const x = ex + 0.15 + i * 0.175; c.moveTo(x, ey + eh); c.lineTo(x, ey + eh + 0.12); }
+    c.stroke();
+    strokeRect(ex, ey, ew, eh, fill2, cutting ? P.red : mix(fg, P.cyan, 0.4), 1.5);
+    for (let i = 0; i < 3; i++) circle(ex + 0.25 + i * 0.25, ey + 0.5, 0.07, i < L.ecu ? (cutting ? P.red : P.cyan) : rgba(fg, 0.2));
+    label('ECU', ex + ew / 2, ey + 0.22, cutting ? P.red : P.muted, 9);
   }
 
   // labels in screen space so they stay crisp

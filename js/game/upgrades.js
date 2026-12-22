@@ -39,6 +39,14 @@ const UPGRADES = [
     unlock: () => L.cam >= 3, needs: 'Sport camshaft Lv 3', now: s => `${20 * L.overlap}° both valves open` },
   { id: 'pin', key: 'H', tuning: true, name: 'Offset wrist pin', desc: '+5% torque, -8% heat: less friction', base: 800, growth: 1, max: 1,
     unlock: () => L.bore >= 5, needs: 'Wider bore Lv 5' },
+  // more cooling. Appended so the parts above keep their hotkeys; shown in the cooling block without a key
+  // until the shop is regrouped (issue #3).
+  { id: 'oil', noKey: true, name: 'Oil cooler', desc: '+30% heat exchange', base: 250, growth: 1.2, cool: true,
+    unlock: () => L.rad >= 3, needs: 'Radiator core Lv 3' },
+  { id: 'ic', noKey: true, name: 'Intercooler', desc: '-20% turbo heat', base: 20000, growth: 5, max: 3, cool: true,
+    unlock: () => L.turbo >= 1, needs: 'Turbocharger Lv 1', now: s => `turbo heat +${Math.round(s.turboHeat * 100)}%` },
+  { id: 'ecu', noKey: true, name: 'Smarter ECU map', desc: 'Gentler power cut when hot', base: 600, growth: 4, max: 3, cool: true,
+    unlock: () => L.spark >= 3, needs: 'Spark advance Lv 3', now: s => `cuts to ${Math.round(s.cutFloor * 100)}% by ${Math.round(DERATE_AT + s.cutSpan * (1 - s.cutFloor))} °C` },
 ];
 const freshLevels = () => Object.fromEntries(UPGRADES.map(u => [u.id, u.id === 'cyl' ? 1 : 0]));
 const isMaxed = u => u.max !== undefined && L[u.id] >= u.max;

@@ -27,11 +27,15 @@ function buy(index) {
 function buildShop() {
   const shop = $('shop');
   shop.innerHTML = '<h2>PARTS</h2>';
-  UPGRADES.forEach((u, i) => {
-    if (u.tuning && !UPGRADES[i - 1].tuning) shop.insertAdjacentHTML('beforeend', '<h2>TUNING</h2>');
+  // key-less cooling parts sit right after the water pump, with the rest of the cooling loop
+  const keyed = UPGRADES.filter(u => !u.noKey), extra = UPGRADES.filter(u => u.noKey);
+  const shown = keyed.flatMap(u => u.id === 'pump' ? [u, ...extra] : [u]);
+  shown.forEach((u, j) => {
+    const i = UPGRADES.indexOf(u);
+    if (u.tuning && !shown[j - 1].tuning) shop.insertAdjacentHTML('beforeend', '<h2>TUNING</h2>');
     const row = u.row = document.createElement('button');
-    row.className = 'row' + (u.cool ? ' cool' : '') + (u.tuning ? ' tune' : '') + (u.max === 1 ? ' once' : '');
-    row.innerHTML = `<span class="k">${u.key ?? (i + 1) % 10}</span><span class="n"></span><span class="c"></span><span class="d"></span>`;
+    row.className = 'row' + (u.cool ? ' cool' : '') + (u.tuning ? ' tune' : '') + (u.max === 1 ? ' once' : '') + (u.noKey ? ' nokey' : '');
+    row.innerHTML = `<span class="k">${u.noKey ? '' : u.key ?? (i + 1) % 10}</span><span class="n"></span><span class="c"></span><span class="d"></span>`;
     row.onclick = () => buy(i);
     shop.append(row);
   });
@@ -51,7 +55,10 @@ function refreshShop() {
     const lvl = u.id === 'cyl' || u.max === 1 ? '' : u.max ? `Lv ${L[u.id]}/${u.max}` : `Lv ${L[u.id]}`;
     n.innerHTML = `${u.name}<b>${lvl}</b>`;
     _setText(c, !unlocked ? 'locked' : maxed ? (u.max === 1 ? 'fitted' : 'max') : '$' + fmt(cost));
-    _setText(d, !unlocked ? `Needs ${u.needs}` : u.now && (L[u.id] || u.id === 'cyl' || u.id === 'cam') ? `${u.desc} · ${u.now(s)}` : u.desc);
+    const gain = u.cool && unlocked && !maxed && u.id !== 'ecu' ? coolingGain(u.id) : 0;
+    _setText(d, !unlocked ? `Needs ${u.needs}`
+      : gain >= 0.05 ? `${u.desc} · next: -${gain < 10 ? gain.toFixed(1) : Math.round(gain)} °C`
+      : u.now && (L[u.id] || u.id === 'cyl' || u.id === 'cam') ? `${u.desc} · ${u.now(s)}` : u.desc);
     row.classList.toggle('locked', !unlocked);
     row.classList.toggle('maxed', maxed);
     row.classList.toggle('afford', unlocked && !maxed && money >= cost);

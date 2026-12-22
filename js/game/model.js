@@ -16,9 +16,29 @@ function stats() {
   return {
     tqCyl: 12 * (1 + 0.25 * L.bore) * (1 + 0.3 * L.inj) * (1 + 0.6 * L.turbo) * (1 + 0.06 * L.spark) * (1 + 0.06 * L.overlap) * (1 + 0.05 * L.pin),
     redline, redlineRaw, crankLoss, idleRaw, idle: Math.min(redline, idleRaw),
-    K: 0.016 * (1 + 0.35 * L.rad) * (1 + 0.3 * L.fan) * (1 + 0.3 * L.pump) * (1 + 0.3 * (L.cyl - 1)),
-    heatRatio: (1 + 0.25 * L.turbo) * (1 - 0.04 * L.spark) * (1 - 0.08 * L.pin),
+    // four cooling factors grow level by level against four power factors (bore, injectors, turbo, crank RPM)
+    K: 0.016 * (1 + 0.35 * L.rad) * (1 + 0.3 * L.fan) * (1 + 0.3 * L.pump) * (1 + 0.3 * L.oil) * (1 + 0.5 * (L.cyl - 1)),
+    turboHeat: 0.25 * L.turbo * (1 - 0.2 * L.ic),
+    heatRatio: (1 + 0.25 * L.turbo * (1 - 0.2 * L.ic)) * (1 - 0.04 * L.spark) * (1 - 0.08 * L.pin),
+    // past DERATE_AT the ECU cuts RPM over cutSpan °C down to cutFloor; a smarter map cuts later and less
+    cutSpan: 25 + 10 * L.ecu, cutFloor: 0.08 + 0.1 * L.ecu,
     mult: 1 + 0.1 * knowhow,
   };
+}
+// the ECU's RPM share at a coolant temperature: full up to DERATE_AT, then down to cutFloor over cutSpan °C
+const derateAt = (s, t) => Math.min(1, Math.max(s.cutFloor, 1 - (t - DERATE_AT) / s.cutSpan));
+// how many °C one more level of a cooling part would take off where the coolant is settling right now.
+// Above the line a cooler engine gets RPM back and makes more heat, so solve T = 20 + heat(derate(T)) / K.
+function coolingGain(id) {
+  const full = power / Math.max(derate, 0.01);          // the power it would make without the ECU cut
+  const settle = () => {
+    const s = stats(), heat = full * s.heatRatio * (1 + 0.8 * throttle) / s.K;
+    let lo = 20, hi = Math.min(150, 20 + heat);          // T - 20 - heat·derate(T) rises with T: bisect (150 °C cap)
+    for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (t - 20 - heat * derateAt(s, t) > 0) hi = t; else lo = t; }
+    return lo;
+  };
+  const now = settle();
+  L[id]++; const next = settle(); L[id]--;
+  return now - next;
 }
 const rebuildPoints = () => earned >= REBUILD_AT ? Math.floor(Math.cbrt(earned / 1e5)) : 0;
