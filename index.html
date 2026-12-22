@@ -10,6 +10,9 @@
      three.min.js beside the games, since a page opened from a file can load a
      script next to it but not a module. -->
 <script src="../three.min.js"></script>
+<!-- Outside Game Vibes (e.g. on GitHub Pages) there is no shared copy, so fall
+     back to the one vendored in this repo. -->
+<script>window.THREE || document.write('<script src="vendor/three.min.js"><\/script>');</script>
 </head>
 <body>
 <div id="hud">
