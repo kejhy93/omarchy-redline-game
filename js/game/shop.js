@@ -45,7 +45,7 @@ function buildShop() {
   }
   const rb = document.createElement('button');
   rb.className = 'row'; rb.id = 'rebuild';
-  rb.innerHTML = '<span class="k">R</span><span class="n"></span><span class="c"></span><span class="d"></span>';
+  rb.innerHTML = '<span class="k">R</span><span class="n"></span><span class="c"></span><span class="d"></span><span class="prog"><span class="bar"><i></i></span><span class="eta"></span></span>';
   rb.onclick = requestRebuild;
   shop.append(rb);
 }
@@ -67,9 +67,12 @@ function refreshShop() {
     row.classList.toggle('maxed', maxed);
     row.classList.toggle('afford', unlocked && !maxed && money >= cost);
   });
-  const rb = $('rebuild'), [, n, c, d] = rb.children, pts = rebuildPoints();
+  const rb = $('rebuild'), [, n, c, d, prog] = rb.children, [bar, eta] = prog.children, pts = rebuildPoints();
+  const [from, to] = rebuildSpan(), left = Math.max(0, to - earned);
   n.innerHTML = `Rebuild engine<b>know-how ${knowhow}</b>`;
   _setText(c, pts ? `+${pts}` : '$' + fmt(REBUILD_AT));
-  _setText(d, pts ? `Tear down for +${pts} know-how (+10% $ each, forever)` : `Opens at $${fmt(REBUILD_AT)} earned this run · now +${knowhow * 10}% $`);
+  _setText(d, pts ? `Tear down for +${pts} · +${pts + 1} at $${fmt(to)} earned` : `Opens at $${fmt(REBUILD_AT)} earned · now +${knowhow * 10}% $`);
+  _setText(eta, `$${fmt(left)} to go · ${incomeAvg > 0.01 ? '~' + fmtTime(left / incomeAvg) : '—'}`);
+  bar.firstChild.style.width = `${(Math.min(1, Math.max(0, (earned - from) / (to - from))) * 100).toFixed(1)}%`;
   rb.classList.toggle('afford', pts > 0);
 }
