@@ -13,6 +13,7 @@ let _inStep = false;
 const isHeld = action => ACTIONS[action].some(code => _held.has(code));
 const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
 addEventListener('keydown', event => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;  // leave browser/OS shortcuts (Ctrl+C, Cmd+1…) alone
   if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
   const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
   if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }

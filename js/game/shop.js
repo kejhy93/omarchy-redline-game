@@ -28,13 +28,17 @@ function buildShop() {
   const shop = $('shop');
   shop.innerHTML = '';
   for (const g of GROUPS) {
-    shop.insertAdjacentHTML('beforeend', `<h2 style="--g: var(--${g.color})">${g.name}</h2>`);
+    const h = document.createElement('h2');
+    h.textContent = g.name;
+    h.style.setProperty('--g', `var(--${g.color})`);
+    shop.append(h);
     UPGRADES.forEach((u, i) => {
       if (u.group !== g.id) return;
       const row = u.row = document.createElement('button');
       row.className = 'row' + (u.max === 1 ? ' once' : '');
       row.style.setProperty('--g', `var(--${g.color})`);
-      row.innerHTML = `<span class="k">${u.key}</span><span class="n"></span><span class="c"></span><span class="d"></span>`;
+      row.innerHTML = '<span class="k"></span><span class="n"></span><span class="c"></span><span class="d"></span>';
+      row.firstChild.textContent = u.key;
       row.onclick = () => buy(i);
       shop.append(row);
     });
