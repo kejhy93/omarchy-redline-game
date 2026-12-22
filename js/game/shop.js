@@ -26,19 +26,23 @@ function buy(index) {
 // ---- the shop ---------------------------------------------------------------------------------
 function buildShop() {
   const shop = $('shop');
-  shop.innerHTML = '<h2>PARTS</h2>';
-  // key-less cooling parts sit right after the water pump, with the rest of the cooling loop
-  const keyed = UPGRADES.filter(u => !u.noKey), extra = UPGRADES.filter(u => u.noKey);
-  const shown = keyed.flatMap(u => u.id === 'pump' ? [u, ...extra] : [u]);
-  shown.forEach((u, j) => {
-    const i = UPGRADES.indexOf(u);
-    if (u.tuning && !shown[j - 1].tuning) shop.insertAdjacentHTML('beforeend', '<h2>TUNING</h2>');
-    const row = u.row = document.createElement('button');
-    row.className = 'row' + (u.cool ? ' cool' : '') + (u.tuning ? ' tune' : '') + (u.max === 1 ? ' once' : '') + (u.noKey ? ' nokey' : '');
-    row.innerHTML = `<span class="k">${u.noKey ? '' : u.key ?? (i + 1) % 10}</span><span class="n"></span><span class="c"></span><span class="d"></span>`;
-    row.onclick = () => buy(i);
-    shop.append(row);
-  });
+  shop.innerHTML = '';
+  for (const g of GROUPS) {
+    const h = document.createElement('h2');
+    h.textContent = g.name;
+    h.style.setProperty('--g', `var(--${g.color})`);
+    shop.append(h);
+    UPGRADES.forEach((u, i) => {
+      if (u.group !== g.id) return;
+      const row = u.row = document.createElement('button');
+      row.className = 'row' + (u.max === 1 ? ' once' : '');
+      row.style.setProperty('--g', `var(--${g.color})`);
+      row.innerHTML = '<span class="k"></span><span class="n"></span><span class="c"></span><span class="d"></span>';
+      row.firstChild.textContent = u.key;
+      row.onclick = () => buy(i);
+      shop.append(row);
+    });
+  }
   const rb = document.createElement('button');
   rb.className = 'row'; rb.id = 'rebuild';
   rb.innerHTML = '<span class="k">R</span><span class="n"></span><span class="c"></span><span class="d"></span>';

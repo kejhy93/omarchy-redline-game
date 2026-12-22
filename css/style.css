@@ -7,10 +7,11 @@ canvas { display: block; }
 #hud button, #settings button { pointer-events: auto; font: inherit; font-size: 14px; color: var(--foreground); background: color-mix(in srgb, var(--background) 80%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--foreground) 25%, transparent); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
 #hud button:hover, #settings button:hover { border-color: var(--accent); }
 #shop { position: fixed; top: 14px; right: 14px; bottom: 14px; width: var(--shopw, 340px); overflow-y: auto; display: flex; flex-direction: column; gap: 4px; scrollbar-width: thin; }
-#shop h2 { margin: 2px 4px 4px; font-size: 13px; letter-spacing: 3px; color: var(--accent); font-weight: normal; }
+#shop h2 { margin: 6px 4px 2px; font-size: 12px; letter-spacing: 3px; color: var(--g, var(--accent)); font-weight: normal; border-bottom: 1px solid color-mix(in srgb, var(--g, var(--accent)) 30%, transparent); padding-bottom: 2px; }
+#shop h2:first-child { margin-top: 2px; }
 .row { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 8px; padding: 4px 10px; border-radius: 8px; cursor: pointer; background: color-mix(in srgb, var(--background) 86%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); transition: border-color .15s, transform .08s; }
 .row:hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
-.row .k { grid-row: span 2; align-self: center; text-align: center; font-size: 13px; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 5px; padding: 2px 0; }
+.row .k { grid-row: span 2; align-self: center; text-align: center; font-size: 13px; color: var(--g, var(--accent)); border: 1px solid color-mix(in srgb, var(--g, var(--accent)) 50%, transparent); border-radius: 5px; padding: 2px 0; }
 .row .n { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .row .n b { font-weight: normal; color: color-mix(in srgb, var(--foreground) 55%, var(--background)); font-size: 12px; margin-left: 4px; }
 .row .c { text-align: right; font-size: 14px; color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
@@ -21,9 +22,6 @@ canvas { display: block; }
 .row.maxed .c { color: var(--accent); }
 .row.maxed.once .d, .row.locked .d { display: none; }
 .row.maxed.once .k, .row.locked .k { grid-row: auto; }
-.row.cool .k { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 50%, transparent); }
-.row.nokey .k { border-style: dashed; opacity: .6; }
-.row.tune .k { color: var(--yellow); border-color: color-mix(in srgb, var(--yellow) 50%, transparent); }
 #shop h2 + .row, .row + h2 { margin-top: 2px; }
 .row.bump { transform: scale(.97); }
 #rebuild { margin-top: auto; position: sticky; bottom: 0; background: color-mix(in srgb, var(--background) 80%, var(--foreground)); }

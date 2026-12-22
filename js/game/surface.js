@@ -27,7 +27,7 @@ function build() {
   const rev = $('rev');
   rev.addEventListener('pointerdown', e => {
     _unlockSound();
-    if (!L.throttle) return toast('Fit the throttle pedal (part 0) to rev');
+    if (!L.throttle) return toast(`Fit the throttle pedal (key ${UPGRADES.find(u => u.id === 'throttle').key}) to rev`);
     revButton = true; rev.setPointerCapture(e.pointerId);
   });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) rev.addEventListener(ev, () => { revButton = false; });
