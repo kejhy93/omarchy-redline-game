@@ -13,7 +13,7 @@ class EnginePulses extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     const k = (name, max = 1) => ({ name, defaultValue: 0, minValue: 0, maxValue: max, automationRate: 'k-rate' });
     return [k('rpm', 20000), { ...k('cyl', 8), defaultValue: 1 }, k('throttle'), k('lumpy'), k('pop'),
-      k('cut'), k('crank'), k('miss'), k('knock'), k('tick'), k('tickTone')];
+      k('cut'), k('crank'), k('miss'), k('knock'), k('tick'), k('tickTone'), k('tickCrisp')];
   }
   constructor() {
     super();
@@ -35,8 +35,10 @@ class EnginePulses extends AudioWorkletProcessor {
     // valvetrain: exhaust and intake valve of this cylinder crack open, a light tick each
     if (k.tick > 0) for (const at of [0.3, 0.68]) {
       const tone = 1 - 0.35 * k.tickTone;                             // more overlap: lazier, softer tick
+      const crisp = 1 + 0.6 * k.tickCrisp;                            // a sport cam snaps the valves: brighter, shorter
       this.click({ wait: at * interval * 2, age: 0, amp: k.tick * (0.8 + 0.4 * this.rand()) * 0.05,
-        hz: (2600 + 1200 * this.rand()) * tone, decay: 0.0012 / tone, noise: k.tick * 0.03 * tone, noiseDecay: 0.0005 });
+        hz: (2400 + 1200 * this.rand()) * tone * (1 + 0.4 * k.tickCrisp), decay: 0.0014 / tone / crisp,
+        noise: k.tick * 0.03 * tone * crisp, noiseDecay: 0.0005 / crisp });
     }
     if (k.crank > 0.5) {
       // starter cranking: no combustion, just the thump of each compression stroke
@@ -76,7 +78,7 @@ class EnginePulses extends AudioWorkletProcessor {
     const outL = outputs[0][0], outR = outputs[0][1] ?? outL, mech = outputs[1][0];
     const rpm = params.rpm[0], cyl = Math.round(params.cyl[0]), thr = params.throttle[0];
     const lumpy = params.lumpy[0], pop = params.pop[0];
-    const k = { cut: params.cut[0], crank: params.crank[0], miss: params.miss[0], knock: params.knock[0], tick: params.tick[0], tickTone: params.tickTone[0] };
+    const k = { cut: params.cut[0], crank: params.crank[0], miss: params.miss[0], knock: params.knock[0], tick: params.tick[0], tickTone: params.tickTone[0], tickCrisp: params.tickCrisp[0] };
     const dt = 1 / sampleRate, step = rpm / 120 * dt;
     for (let i = 0; i < outL.length; i++) {
       this.phase += step;
@@ -204,7 +206,7 @@ function buildEngine(a) {
   const p = name => pulses.parameters.get(name);
   return { a, buf, master, lp, pipe, turboPan, intake, tw, tw2, fan, fanTone, boil, gear, gear2, gearN, starter,
     rpmP: p('rpm'), cylP: p('cyl'), thrP: p('throttle'), lumpyP: p('lumpy'), popP: p('pop'),
-    cutP: p('cut'), crankP: p('crank'), missP: p('miss'), knockP: p('knock'), tickP: p('tick'), tickToneP: p('tickTone') };
+    cutP: p('cut'), crankP: p('crank'), missP: p('miss'), knockP: p('knock'), tickP: p('tick'), tickToneP: p('tickTone'), tickCrispP: p('tickCrisp') };
 }
 
 // the blow-off valve venting: a short burst of filtered noise, louder the more boost it dumps
@@ -245,6 +247,7 @@ function updateAudio() {
   const tick = (0.3 + 0.14 * Math.min(L.cam, 5)) * THREE.MathUtils.clamp(1 - (r - 1000) / 4500, 0.15, 1) * (1 + 0.8 * cold);
   e.tickP.setTargetAtTime(tick, t, 0.2);
   e.tickToneP.setTargetAtTime(L.overlap / 4, t, 0.3);
+  e.tickCrispP.setTargetAtTime(Math.min(L.cam, 5) / 5, t, 0.3);
   // longer crank, longer headers: more cylinders lower the pipe note a touch
   e.pipe.delayTime.setTargetAtTime(0.0042 + 0.0002 * L.cyl, t, 0.3);
   e.lp.frequency.setTargetAtTime(500 + cycleHz * L.cyl * 6 + throttle * 2200, t, k);
