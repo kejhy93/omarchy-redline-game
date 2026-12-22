@@ -7,7 +7,10 @@ function draw(dt) {
   if (live) {
     const vr = 1.1 * Math.pow(Math.max(rpm, 0) / 1000, 0.8);     // slowed down so the eye can follow
     crankDeg += vr * 360 * dt;
-    flow += dt * (rpm > 30 ? 0.6 + 0.12 * Math.min(L.pump, 20) + rpm / 4000 : 0);
+    // coolant dashes: saturate the speed and cap the per-frame step well under half the dash period
+    // (0.52), otherwise high RPM strobes the dashes into marching backwards (wagon-wheel effect)
+    const flowRaw = rpm > 30 ? 0.6 + 0.12 * Math.min(L.pump, 20) + rpm / 4000 : 0;
+    flow += Math.min(0.09, dt * 2.6 * Math.tanh(flowRaw / 2.6));
     fanAngle += dt * (rpm > 30 ? 3 + 9 * THREE.MathUtils.clamp((temp - 50) / 60, 0, 1) : 0);
     turboAngle += dt * vr * 9;
     for (let i = 0; i < 8; i++) appear[i] = i < L.cyl ? Math.min(1, appear[i] + dt * 1.5) : 0;
