@@ -139,8 +139,10 @@ function render2D(dt) {
 
   // ---- engine block, heads, cams
   strokeRect(-S / 2, -4.6, end + S, 3.4, fill, line, 2.5);
-  // water jacket between and beside the bores
-  c.fillStyle = rgba(coolHot, 0.35);
+  // water jacket between and beside the bores: cool water enters low, leaves hot at the head
+  const jacketGrad = c.createLinearGradient(0, -1.55, 0, -4.5);
+  jacketGrad.addColorStop(0, rgba(coolCold, 0.35)); jacketGrad.addColorStop(1, rgba(coolHot, 0.35));
+  c.fillStyle = jacketGrad;
   for (let i = 0; i <= n; i++) c.fillRect(i * S - S / 2 - 0.09, -4.35, 0.18, 2.8);
   c.fillRect(-S / 2 + 0.1, -4.5, end + S - 0.2, 0.12);
 
