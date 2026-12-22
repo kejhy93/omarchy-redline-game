@@ -41,6 +41,7 @@ class EnginePulses extends AudioWorkletProcessor {
     if (k.crank > 0.5) {
       // starter cranking: no combustion, just the thump of each compression stroke
       this.pulse({ age: 0, amp: 0.3, decay: 0.03, ringHz: 55 + 15 * this.rand(), ring: 0.2, noise: 0.02, noiseDecay: 0.004, side });
+      this.wasCut = false;                                            // a restart doesn't inherit a limiter pop
       return;
     }
     if (k.cut > 0.5) { this.wasCut = true; return; }                  // rev limiter: fuel cut, a silent slot
@@ -114,14 +115,17 @@ class EnginePulses extends AudioWorkletProcessor {
 registerProcessor('engine-pulses', EnginePulses);
 `;
 
-let eng = null, engLoading = false, lastRpm = 0, lastBlowoff = 0;
+let eng = null, engLoading = false, engFailed = false, lastRpm = 0, lastBlowoff = 0;
 function engineAudio() {
   if (eng || engLoading || !_audio || _audio.state !== 'running' || !_audio.audioWorklet) return eng;
   engLoading = true;
   const url = URL.createObjectURL(new Blob([ENGINE_WORKLET], { type: 'application/javascript' }));
-  _audio.audioWorklet.addModule(url).then(() => { eng = buildEngine(_audio); }).catch(() => {});
+  _audio.audioWorklet.addModule(url).then(() => { eng = buildEngine(_audio); }).catch(() => { engFailed = true; });
   return null;
 }
+
+// true while the worklet is loading, so the cold start can wait to be heard
+const enginePending = () => engLoading && !eng && !engFailed;
 
 function buildEngine(a) {
   const master = a.createGain(); master.gain.value = 0;
@@ -261,7 +265,7 @@ function updateAudio() {
   const fanRate = L.fan && rpm > 30 ? 3 + 9 * THREE.MathUtils.clamp((temp - 50) / 60, 0, 1) : 0;
   const work = L.fan ? THREE.MathUtils.clamp((fanRate - 3) / 9, 0, 1) : 0, blades = 3 + Math.min(L.fan, 5);
   e.fan.f.frequency.setTargetAtTime(300 + 900 * work + 60 * blades, t, 0.3);
-  e.fan.g.gain.setTargetAtTime(L.fan && rpm > 30 ? 0.006 + 0.06 * work : 0, t, 0.3);
+  e.fan.g.gain.setTargetAtTime(0.06 * work, t, 0.3);
   e.fanTone.o.frequency.setTargetAtTime(blades * fanRate * 9, t, 0.3);
   e.fanTone.g.gain.setTargetAtTime(0.012 * work * (5 / blades), t, 0.3);
   // boil: swells with the steam, with random bubbling bursts as it gets hotter

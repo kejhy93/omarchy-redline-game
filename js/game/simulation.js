@@ -9,8 +9,10 @@ function update(dt) {
   derate = derateAt(s, temp);
   const inertia = 1 + L.crank * 0.04 + (L.cyl - 1) * 0.05;
   if (crankLeft > 0) {
-    // starter motor: ~250 rpm, lurching on every compression stroke, no combustion yet
-    crankLeft -= dt; crankT += dt;
+    // starter motor: ~250 rpm, lurching on every compression stroke, no combustion yet.
+    // While the sound engine is still loading the crank waits for it (up to 3 s), so the start is heard.
+    crankT += dt;
+    if (!enginePending() || crankT > 3) crankLeft -= dt;
     rpm = 250 * (1 + 0.14 * Math.sin(crankT * Math.PI * 2 * 250 / 120 * L.cyl));
     if (crankLeft <= 0) {
       flare = 1 + 0.05 * L.cyl; catchMiss = 1;                        // it catches: ragged first firings, then a flare
@@ -36,14 +38,17 @@ function update(dt) {
     if (fuelCut) rpm -= 1300 / inertia * dt;
     else rpm += THREE.MathUtils.clamp((target - rpm) * 1.6, -fall, climb) * dt;
     rpm = Math.min(rpm, s.redline + 5);
+    // the economy runs on plain RPM, without the hunt, the flare or the limiter bounce, so feel never moves money
+    const plain = (s.idle + (s.redline - s.idle) * throttle) * derate;
+    econRpm += THREE.MathUtils.clamp((plain - econRpm) * 1.6, -fall, climb) * dt;
   }
   // turbo boost: spools up with lag (a bigger turbo spools slower), bleeds off faster
-  const boostWant = L.turbo && crankLeft <= 0 ? THREE.MathUtils.clamp(rpm / s.redline, 0, 1) ** 1.5 * (0.15 + 0.85 * throttle) : 0;
+  const boostWant = L.turbo && crankLeft <= 0 ? THREE.MathUtils.clamp(rpm / s.redline, 0, 1) ** 1.5 * throttle : 0;
   boost += (boostWant - boost) * (1 - Math.exp(-dt / (boostWant > boost ? 1 + 0.12 * Math.min(L.turbo, 8) : 0.6)));
   // lifting off with boost up: the blow-off valve dumps it
   if (L.turbo && !pedal && wasThrottle > 0.6 && throttle <= 0.6 && boost > 0.25) { blowoff++; boost *= 0.55; }
   torque = s.tqCyl * L.cyl * (1 + 0.3 * throttle);
-  power = torque * rpm / 9549;
+  power = torque * econRpm / 9549;
   income = power * 1.2 * s.mult;
   money += income * dt;
   earned += income * dt;
