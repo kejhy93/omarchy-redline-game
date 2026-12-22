@@ -17,6 +17,13 @@ function update(dt) {
   money += income * dt;
   earned += income * dt;
   score = earned;
+  incomeAvg += (income - incomeAvg) * (1 - Math.exp(-dt / 6));   // ~6 s average so a blip on the throttle doesn't swing the ETA
+  const pts = rebuildPoints();
+  if (rebuildSeen >= 0 && pts > rebuildSeen) {
+    toast(rebuildSeen ? `Rebuild value up: +${pts} know-how` : `Rebuild open: +${pts} know-how (press R)`);
+    sound(784, 0.18, 'triangle', 1175, 0.06);
+  }
+  rebuildSeen = pts;
   heatGen = power * s.heatRatio * (1 + 0.8 * throttle);
   heatOut = s.K * (temp - 20);
   const teq = 20 + heatGen / s.K;

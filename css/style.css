@@ -28,6 +28,11 @@ canvas { display: block; }
 #rebuild .k { color: var(--magenta); border-color: color-mix(in srgb, var(--magenta) 50%, transparent); }
 #rebuild.afford { border-color: var(--magenta); }
 #rebuild.afford .c { color: var(--magenta); }
+#rebuild .k { grid-row: span 3; }
+#rebuild .prog { grid-column: 2 / 4; display: flex; align-items: center; gap: 8px; }
+#rebuild .eta { white-space: nowrap; font-size: 12px; color: var(--magenta); }
+#rebuild .bar { flex: 1; height: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 12%, transparent); }
+#rebuild .bar i { display: block; height: 100%; width: 0; background: var(--magenta); transition: width .12s linear; }
 #rev { --k: 1; position: fixed; left: calc(24px * var(--k)); bottom: calc(28px * var(--k)); width: calc(116px * var(--k)); height: calc(116px * var(--k)); padding: 0; border-radius: 50%; font: inherit; font-size: calc(22px * var(--k)); font-weight: bold; letter-spacing: 3px; cursor: pointer; user-select: none; touch-action: none;
   color: var(--green); border: 3px solid var(--green); background: radial-gradient(circle, color-mix(in srgb, var(--green) calc(var(--t, 0) * 55%), var(--background)) 0 62%, color-mix(in srgb, var(--background) 85%, var(--foreground)) 64%); box-shadow: 0 0 calc(var(--t, 0) * 28px) color-mix(in srgb, var(--green) 60%, transparent); transition: transform .06s; }
 #rev small { display: block; font-size: calc(11px * var(--k)); font-weight: normal; letter-spacing: 1px; opacity: .75; margin-top: 2px; }
