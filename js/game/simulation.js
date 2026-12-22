@@ -5,7 +5,7 @@ function update(dt) {
   const s = stats();
   const want = L.throttle && (isHeld('action') || revPointer || revButton) ? 1 : 0;
   throttle = THREE.MathUtils.damp(throttle, want, want > throttle ? 1.8 : 1.5, dt);
-  derate = THREE.MathUtils.clamp(1 - (temp - DERATE_AT) / 25, 0.08, 1);
+  derate = THREE.MathUtils.clamp(1 - (temp - DERATE_AT) / s.cutSpan, s.cutFloor, 1);
   const target = (s.idle + (s.redline - s.idle) * throttle) * derate;
   const inertia = 1 + L.crank * 0.04 + (L.cyl - 1) * 0.05;
   // a capped climb and a slow fall, so a rev is a long rising note rather than a snap
@@ -22,7 +22,7 @@ function update(dt) {
   const teq = 20 + heatGen / s.K;
   temp = Math.min(150, temp + (teq - temp) * (1 - Math.exp(-dt / 5)));
 
-  UPGRADES.forEach((_, i) => { if (wasPressed(`buy${i}`)) buy(i); });
+  UPGRADES.forEach((_, i) => { if (ACTIONS[`buy${i}`] && wasPressed(`buy${i}`)) buy(i); });
   if (wasPressed('rebuild')) requestRebuild();
   if (wasPressed('settings')) $('settings').classList.toggle('show');
 

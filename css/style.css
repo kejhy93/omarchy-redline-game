@@ -22,6 +22,7 @@ canvas { display: block; }
 .row.maxed.once .d, .row.locked .d { display: none; }
 .row.maxed.once .k, .row.locked .k { grid-row: auto; }
 .row.cool .k { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 50%, transparent); }
+.row.nokey .k { border-style: dashed; opacity: .6; }
 .row.tune .k { color: var(--yellow); border-color: color-mix(in srgb, var(--yellow) 50%, transparent); }
 #shop h2 + .row, .row + h2 { margin-top: 2px; }
 .row.bump { transform: scale(.97); }
