@@ -46,7 +46,7 @@ const UPGRADES = [
   { id: 'ic', noKey: true, name: 'Intercooler', desc: '-20% turbo heat', base: 20000, growth: 5, max: 3, cool: true,
     unlock: () => L.turbo >= 1, needs: 'Turbocharger Lv 1', now: s => `turbo heat +${Math.round(s.turboHeat * 100)}%` },
   { id: 'ecu', noKey: true, name: 'Smarter ECU map', desc: 'Gentler power cut when hot', base: 600, growth: 4, max: 3, cool: true,
-    unlock: () => L.spark >= 3, needs: 'Spark advance Lv 3', now: s => `cuts to ${Math.round(s.cutFloor * 100)}% by ${Math.round(DERATE_AT + s.cutSpan)} °C` },
+    unlock: () => L.spark >= 3, needs: 'Spark advance Lv 3', now: s => `cuts to ${Math.round(s.cutFloor * 100)}% by ${Math.round(DERATE_AT + s.cutSpan * (1 - s.cutFloor))} °C` },
 ];
 const freshLevels = () => Object.fromEntries(UPGRADES.map(u => [u.id, u.id === 'cyl' ? 1 : 0]));
 const isMaxed = u => u.max !== undefined && L[u.id] >= u.max;

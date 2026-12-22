@@ -25,9 +25,18 @@ function stats() {
     mult: 1 + 0.1 * knowhow,
   };
 }
-// how many °C one more level of a cooling part would take off where the coolant is settling right now
+// the ECU's RPM share at a coolant temperature: full up to DERATE_AT, then down to cutFloor over cutSpan °C
+const derateAt = (s, t) => Math.min(1, Math.max(s.cutFloor, 1 - (t - DERATE_AT) / s.cutSpan));
+// how many °C one more level of a cooling part would take off where the coolant is settling right now.
+// Above the line a cooler engine gets RPM back and makes more heat, so solve T = 20 + heat(derate(T)) / K.
 function coolingGain(id) {
-  const settle = () => { const s = stats(); return power * s.heatRatio * (1 + 0.8 * throttle) / s.K; };
+  const full = power / Math.max(derate, 0.01);          // the power it would make without the ECU cut
+  const settle = () => {
+    const s = stats(), heat = full * s.heatRatio * (1 + 0.8 * throttle) / s.K;
+    let lo = 20, hi = Math.min(150, 20 + heat);          // T - 20 - heat·derate(T) rises with T: bisect (150 °C cap)
+    for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (t - 20 - heat * derateAt(s, t) > 0) hi = t; else lo = t; }
+    return lo;
+  };
   const now = settle();
   L[id]++; const next = settle(); L[id]--;
   return now - next;
