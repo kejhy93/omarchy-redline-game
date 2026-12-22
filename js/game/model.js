@@ -42,7 +42,14 @@ function coolingGain(id) {
   L[id]++; const next = settle(); L[id]--;
   return now - next;
 }
-const rebuildPoints = () => earned >= REBUILD_AT ? Math.floor(Math.cbrt(earned / 1e5) + 1e-9) : 0;
+// floor(cbrt(earned / 1e5)), corrected against the exact cube thresholds so float error can't land it one off either way
+function rebuildPoints() {
+  if (earned < REBUILD_AT) return 0;
+  let pts = Math.floor(Math.cbrt(earned / 1e5));
+  while ((pts + 1) ** 3 * 1e5 <= earned) pts++;
+  while (pts ** 3 * 1e5 > earned) pts--;
+  return pts;
+}
 // earned-this-run thresholds around the current rebuild value: [where this value began, where the next one lands]
 function rebuildSpan() {
   const pts = rebuildPoints();
