@@ -6,8 +6,7 @@ const ACTIONS = {
   left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
   action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
   rebuild: ['KeyR'], settings: ['KeyO'],
-  ...Object.fromEntries(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d, i) => [`buy${i}`, [`Digit${d}`, `Numpad${d}`]])),
-  buy10: ['KeyF'], buy11: ['KeyG'], buy12: ['KeyH'],
+  // buy_<part> actions are added from each part's hotkey in js/game/upgrades.js
 };
 const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
 let _inStep = false;

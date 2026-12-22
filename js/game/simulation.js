@@ -22,7 +22,7 @@ function update(dt) {
   const teq = 20 + heatGen / s.K;
   temp = Math.min(150, temp + (teq - temp) * (1 - Math.exp(-dt / 5)));
 
-  UPGRADES.forEach((_, i) => { if (ACTIONS[`buy${i}`] && wasPressed(`buy${i}`)) buy(i); });
+  UPGRADES.forEach((u, i) => { if (wasPressed(`buy_${u.id}`)) buy(i); });
   if (wasPressed('rebuild')) requestRebuild();
   if (wasPressed('settings')) $('settings').classList.toggle('show');
 
