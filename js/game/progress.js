@@ -3,6 +3,7 @@
 // ---- runs, saving, rebuilding ------------------------------------------------------------------
 function freshRun() {
   L = freshLevels(); money = 0; earned = 0; temp = 20; rpm = 0; throttle = 0; score = 0; incomeAvg = 0; rebuildSeen = -1;
+  for (const u of UPGRADES) u.fadeFrom = 0; // a new run starts with no pending shop fade-outs
   appear = [1, 0, 0, 0, 0, 0, 0, 0];
   startEngine(1.6);                    // a freshly built engine cranks a little longer
   persist();

@@ -3,11 +3,13 @@
 function buy(index) {
   const u = UPGRADES[index];
   if (!u || state !== 'playing') return;
-  if (!isUnlocked(u) || isMaxed(u)) return sound(140, 0.12, 'square', 110, 0.05);
+  if (isMaxed(u)) return; // maxed rows are hidden, so their hotkeys stay silent
+  if (!isUnlocked(u)) return sound(140, 0.12, 'square', 110, 0.05);
   const c = costOf(u);
   if (money < c) { sound(160, 0.1, 'square', 130, 0.05); return toast(`Need $${fmt(c - money)} more`); }
   money -= c;
   L[u.id]++;
+  if (isMaxed(u)) u.fadeFrom = performance.now(); // show "max"/"fitted" for a beat, then fold the row away
   const row = u.row;
   row.classList.add('bump'); setTimeout(() => row.classList.remove('bump'), 90);
   noise(0.08, 0.15, 3000);
@@ -28,7 +30,7 @@ function buildShop() {
   const shop = $('shop');
   shop.innerHTML = '';
   for (const g of GROUPS) {
-    const h = document.createElement('h2');
+    const h = g.h = document.createElement('h2');
     h.textContent = g.name;
     h.style.setProperty('--g', `var(--${g.color})`);
     shop.append(h);
@@ -43,6 +45,10 @@ function buildShop() {
       shop.append(row);
     });
   }
+  const fitted = document.createElement('div');
+  fitted.id = 'fitted';
+  fitted.innerHTML = '<h2>MAXED & FITTED</h2><p></p>';
+  shop.append(fitted);
   const rb = document.createElement('button');
   rb.className = 'row'; rb.id = 'rebuild';
   rb.innerHTML = '<span class="k">R</span><span class="n"></span><span class="c"></span><span class="d"></span><span class="prog"><span class="bar"><i></i></span><span class="eta"></span></span>';
@@ -51,8 +57,9 @@ function buildShop() {
 }
 
 const _setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+const SHOP_FADE_MS = 1050; // keep in sync with the .row.fading animation (delay + duration) in style.css
 function refreshShop() {
-  const s = stats();
+  const s = stats(), now = performance.now(), done = [];
   UPGRADES.forEach((u, i) => {
     const row = u.row, [, n, c, d] = row.children;
     const unlocked = isUnlocked(u), maxed = isMaxed(u), cost = costOf(u);
@@ -65,8 +72,17 @@ function refreshShop() {
       : u.now && (L[u.id] || u.id === 'cyl' || u.id === 'cam') ? `${u.desc} · ${u.now(s)}` : u.desc);
     row.classList.toggle('locked', !unlocked);
     row.classList.toggle('maxed', maxed);
+    const fading = maxed && now - (u.fadeFrom || -Infinity) < SHOP_FADE_MS;
+    row.classList.toggle('fading', fading);
+    row.classList.toggle('gone', maxed && !fading);
+    if (maxed && !fading) done.push(u);
     row.classList.toggle('afford', unlocked && !maxed && money >= cost);
   });
+  for (const g of GROUPS) g.h.classList.toggle('gone', UPGRADES.every(u => u.group !== g.id || u.row.classList.contains('gone')));
+  const fitted = $('fitted'), list = done.map(u => u.id === 'cyl' ? `${L.cyl} cylinders` : u.max === 1 ? u.name : `${u.name} ${L[u.id]}/${u.max}`).join(' · ');
+  fitted.classList.toggle('gone', !done.length);
+  _setText(fitted.lastChild, list);
+  if (fitted.title !== list) fitted.title = list;
   const rb = $('rebuild'), [, n, c, d, prog] = rb.children, [bar, eta] = prog.children, pts = rebuildPoints();
   const [from, to] = rebuildSpan(), left = Math.max(0, to - earned);
   n.innerHTML = `Rebuild engine<b>know-how ${knowhow}</b>`;
