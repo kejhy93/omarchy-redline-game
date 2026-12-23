@@ -111,7 +111,8 @@ test('a new engine starts over: no puffs or steam from the last one', () => {
   assert.equal(motion.puffs.length, 0);
 });
 
-// every firing seen halfway through its burn, by cylinder, as [missed, missed, ...]; `share(frame)` is how many miss just then
+// every answer `misses` gave during each cycle, by cylinder, as a Map from the cycle to a Set of answers; `share(frame)` is how
+// many firings miss just then
 function firings(levels, seconds, share) {
   const parts = build(levels), motion = started(parts), order = FIRING_ORDERS[parts.cyl - 1], seen = order.map(() => new Map());
   for (let frame = 0; frame < seconds / FRAME; frame++) {
