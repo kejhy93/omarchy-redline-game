@@ -25,7 +25,8 @@ function update(dt) {
     if (huntTimer <= 0) { huntTimer = 0.35 + random() * 0.8; huntGoal = random() * 2 - 1; }
     hunt += (huntGoal - hunt) * (1 - Math.exp(-dt * 2.5));
     const cold = THREE.MathUtils.clamp((60 - temp) / 40, 0, 1);
-    const huntAmp = (0.015 + 0.007 * Math.min(L.cam, 5) + 0.015 * cold) * (1 - throttle) ** 2;
+    // a light flywheel has little mass to smooth the firings, so it hunts more
+    const huntAmp = (0.015 + 0.007 * Math.min(L.cam, 5) + 0.015 * cold + (L.fly ? 0.012 : 0)) * (1 - throttle) ** 2;
     flare *= Math.exp(-dt / 0.7);
     catchMiss = Math.max(0, catchMiss - dt * 1.6);
     // past ~90% pedal the target overshoots the redline, so a held rev bounces off the limiter
