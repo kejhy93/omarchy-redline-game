@@ -404,7 +404,7 @@ function drawCoilPacks({ c, px, strokeRect, label, L, fill2, n, appear }) {
     c.stroke();
   }
   c.globalAlpha = 1;
-  label('COILS', -S / 2 - 0.15, -6.5, P.yellow, 9, 'right');
+  label('COILS', -S / 2 - 0.15, -6.05, P.yellow, 9, 'right');
 }
 
 // one per cylinder, angled into the intake side of its head: fatter with every level, spraying on the intake stroke

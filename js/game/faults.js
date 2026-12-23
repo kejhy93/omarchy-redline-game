@@ -12,7 +12,7 @@ const FAULT_SHOWS_AT = 0.01;         // the loss at which the player is told, an
 const COIL_KEEPS_UP = 24000, COIL_WORST = 74000;
 
 // Every fault:
-//   id, name            `name` is what the gauges call it, in one short word
+//   id, name            `name` is what the gauges call it, in one or two short words
 //   notice              what the player is told when it first shows up, without a full stop
 //   misfires            true if it makes the engine drop firings, which is heard: see conditions() in engine.js
 //   strain(parts, at)   the share of torque it would take with nothing fitted against it: 0 or less for none, and
