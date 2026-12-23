@@ -89,7 +89,7 @@ function createEngine(random) {
       huntTimer -= dt;
       if (huntTimer <= 0) { huntTimer = 0.35 + random() * 0.8; huntGoal = random() * 2 - 1; }
       hunt += (huntGoal - hunt) * (1 - Math.exp(-dt * 2.5));
-      const cold = clamp((60 - temp) / 40, 0, 1);
+      const cold = coldness();
       // a light flywheel has little mass to smooth the firings, so it hunts more
       const huntAmp = (0.015 + 0.007 * Math.min(parts.cam, 5) + 0.015 * cold + (parts.fly ? 0.012 : 0)) * (1 - throttle) ** 2;
       flare *= Math.exp(-dt / 0.7);
@@ -144,6 +144,28 @@ function createEngine(random) {
     return events;
   }
 
+  const coldness = () => clamp((60 - temp) / 40, 0, 1);
+
+  // What shape the engine is in right now, for whatever shows it: the drawing and the sound work from these same values,
+  // so what you see and what you hear agree. Conditions are true or false, or run from 0 to 1, unless a unit is given.
+  function conditions(parts) {
+    const turning = rpm > 30, hot = hotLine(parts), fanOn = parts.fan > 0 && turning;
+    const fanWork = fanOn ? clamp((temp - 50) / 60, 0, 1) : 0;
+    // knock: hot coolant, lots of spark advance or compression, and load; better fuel pushes it back
+    const knockAt = 95 - 4 * parts.comp + 5 * parts.race;
+    return {
+      turning,
+      cold: coldness(),                                   // 1 = stone cold, 0 = warmed up
+      overheating: temp > hot,                            // past the hot line, so the ECU is cutting
+      boiling: clamp((temp - (hot - 3)) / 15, 0, 1),      // steam and bubbling, from just under the hot line
+      knock: crankLeft > 0 ? 0 : clamp((temp - knockAt) / 20, 0, 1) * Math.min(1, parts.spark / 5 + 0.25 * parts.comp) * (0.3 + 0.7 * throttle),
+      wastegate: parts.wg && parts.turbo ? clamp((boost - 0.75) / 0.25, 0, 1) : 0,   // how far open
+      fanWork,                                            // 0 at its slowest turn, 1 flat out
+      fanSpeed: fanOn ? 3 + 9 * fanWork : 0,              // radians per second: 0 when stopped, else 3 to 12
+      fanBlades: 3 + Math.min(parts.fan, 5),              // how many: 3 to 8
+    };
+  }
+
   // how many °C one more level of a cooling part would take off where the coolant is settling right now.
   // Above the line a cooler engine gets RPM back and makes more heat, so solve T = 20 + heat(derate(T)) / K.
   function coolingGain(parts, id) {
@@ -158,7 +180,7 @@ function createEngine(random) {
   }
 
   return {
-    start, step, coolingGain,
+    start, step, conditions, coolingGain,
     get rpm() { return rpm; },
     get temp() { return temp; },            // coolant, °C
     get throttle() { return throttle; },    // 0..1, after the lag

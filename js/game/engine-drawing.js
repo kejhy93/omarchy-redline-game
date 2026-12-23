@@ -9,8 +9,9 @@ const layout = L => {
   return { n, xR, xF, fanR, left: xR - 1 - (fanR ? fanR * 2 + 0.3 : 0.4), right: xF + (L.gbox ? 4.3 : 3.4), top: -8.6, bottom: 3.3 };
 };
 
-function render2D(dt) {
-  const { rpm, temp, throttle, boost, derate, gear: gearNo } = engine, L = run.parts;
+// `now`: engine.conditions()
+function render2D(dt, now) {
+  const { rpm, temp, throttle, derate, gear: gearNo } = engine, L = run.parts;
   const c = ctx, W = cv.width, H = cv.height;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.fillStyle = P.background;
@@ -89,7 +90,7 @@ function render2D(dt) {
   if (fanR) {
     const fx = xR - 1.1 - fanR, fy = (rTop + rBot) / 2;
     circle(fx, fy, fanR, rgba(P.cyan, 0.06), mix(fg, P.cyan, 0.4), 1.5);
-    const blades = 3 + Math.min(L.fan, 5);
+    const blades = now.fanBlades;
     c.fillStyle = rgba(P.cyan, LIGHT ? 0.45 : 0.35); c.strokeStyle = P.cyan; c.lineWidth = px(1.5);
     for (let i = 0; i < blades; i++) {
       const a = fanAngle + i * Math.PI * 2 / blades;
@@ -168,7 +169,7 @@ function render2D(dt) {
   }
   // wastegate on the collector before the turbo, venting through a screamer pipe
   if (L.wg && L.turbo) {
-    const wx = xF - 1.4, open = THREE.MathUtils.clamp((boost - 0.75) / 0.25, 0, 1);
+    const wx = xF - 1.4, open = now.wastegate;
     poly([[wx, collY], [wx, collY - 0.75]], pipeCol, 0.16);
     circle(wx, collY, 0.2, fill2, open > 0 ? P.magenta : line, 1.5);
     if (open > 0) for (let k = 0; k < 3; k++) circle(wx + (Math.random() - 0.5) * 0.15, collY - 0.85 - k * 0.18, 0.05 + 0.05 * k, rgba(fg, 0.3 * open));
@@ -390,7 +391,7 @@ function render2D(dt) {
     // solid engine mounts: blue blocks under the oil pan, buzzing with the engine
   if (L.mounts) {
     for (const mx of [-S / 2 + 0.5, end + S / 2 - 0.5]) {
-      const j = rpm > 30 ? (Math.random() - 0.5) * 0.03 : 0;
+      const j = now.turning ? (Math.random() - 0.5) * 0.03 : 0;
       strokeRect(mx - 0.3 + j, 2.4, 0.6, 0.32, rgba(P.blue, 0.35), P.blue, 1.5);
     }
     label('SOLID MOUNTS', -S / 2 + 0.1, 2.6, P.blue, 9, 'right');
@@ -445,7 +446,7 @@ function render2D(dt) {
   }
 
   // overheat banner
-  if (temp > hotLine(L) && Math.floor(clock * 2.5) % 2 === 0) {
+  if (now.overheating && Math.floor(clock * 2.5) % 2 === 0) {
     const [sx] = toScreen((vl + vr) / 2, 0);
     c.font = `bold ${Math.round(20 * DPR)}px ui-monospace, monospace`;
     c.textAlign = 'center'; c.fillStyle = P.red;
