@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
 const source = ['engine.js', 'upgrades.js', 'run.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { createRun, memoryStore, UPGRADES, costOf } = vm.runInNewContext(`const ACTIONS = {};\n${source}\n;({ createRun, memoryStore, UPGRADES, costOf })`);
+const { createRun, memoryStore, UPGRADES, costOf } = vm.runInNewContext(`${source}\n;({ createRun, memoryStore, UPGRADES, costOf })`);
 
 const part = id => UPGRADES.find(u => u.id === id);
 const plain = value => JSON.parse(JSON.stringify(value));      // objects from the game's scope compare as plain ones

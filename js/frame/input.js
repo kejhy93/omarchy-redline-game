@@ -7,7 +7,7 @@ const ACTIONS = {
   left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
   action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
   rebuild: ['KeyR'], settings: ['KeyO'],
-  // buy_<part> actions are added from each part's hotkey in js/game/upgrades.js
+  // buy_<part> actions are added from each part's hotkey in js/game/shop.js
 };
 const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
 let _inStep = false;

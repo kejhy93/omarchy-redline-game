@@ -48,8 +48,8 @@ function createRun(store) {
   // Fits one more level of a part from the catalogue. Returns {} when it is bought, or why not:
   // { refused: 'maxed' }, { refused: 'locked' } (needs or excludes another part), { refused: 'money', short: dollars }.
   function buy(part) {
-    if (isMaxed(part, parts)) return { refused: 'maxed' };
-    if (!isUnlocked(part, parts)) return { refused: 'locked' };
+    const status = statusOf(part, parts);
+    if (status !== 'open') return { refused: status === 'maxed' ? 'maxed' : 'locked' };
     const cost = costOf(part, parts);
     if (money < cost) return { refused: 'money', short: cost - money };
     money -= cost;

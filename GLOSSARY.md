@@ -15,6 +15,10 @@ _Avoid_: Upgrade, item
 **Effect**:
 What one level of a part changes, as a number the player is told: +6% torque, -4% heat.
 
+**Offer**:
+What the shop says about one part right now: whether it can be bought, its price, and what the next level would do.
+_Avoid_: Row (that is how the shop shows it)
+
 **Engine event**:
 Something that happens to the engine at one moment: it catches, shifts, vents boost or flutters.
 
