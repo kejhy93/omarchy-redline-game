@@ -26,6 +26,10 @@ Something that happens to the engine at one moment: it catches, shifts, vents bo
 The shape the engine is in at a given moment, such as cold, boiling or knocking. What you see and what you hear both come from it.
 _Avoid_: State, status
 
+**Fault**:
+Something that goes wrong when the build strains the engine, such as misfiring, and takes a share of the torque while it lasts. It never builds up, and it is what a part that fixes it eases.
+_Avoid_: Problem, wear, damage
+
 **Feel**:
 Engine behaviour that is seen and heard but never changes what the engine earns, such as idle hunting, the flare on starting, or bouncing off the limiter.
 
@@ -42,7 +46,7 @@ The share of RPM the ECU takes away above the hot line.
 _Avoid_: Throttling (that is the player's pedal)
 
 **Run**:
-One engine's life, from a single piston until it is rebuilt: its money, its fitted parts and what it has earned.
+One engine's life, from a single piston until it is rebuilt: its money, its fitted parts, the faults it has had and what it has earned.
 _Avoid_: Round, game, session
 
 **Earned**:

@@ -4,8 +4,8 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
-const source = ['engine.js', 'upgrades.js', 'income.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { UPGRADES, freshLevels, stats, torqueAt, hotLine, gearBonus, pct } = vm.runInNewContext(`${source}\n;({ UPGRADES, freshLevels, stats, torqueAt, hotLine, gearBonus, pct })`);
+const source = ['engine.js', 'upgrades.js', 'faults.js', 'income.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
+const { UPGRADES, FAULTS, faultLeft, freshLevels, stats, torqueAt, hotLine, gearBonus, pct } = vm.runInNewContext(`${source}\n;({ UPGRADES, FAULTS, faultLeft, freshLevels, stats, torqueAt, hotLine, gearBonus, pct })`);
 
 const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-9, `${message}: ${actual}, not ${expected}`);
 const redlineTorque = parts => { const s = stats(parts); return torqueAt(parts, s, 1, s.redline); };
@@ -24,6 +24,7 @@ const SHOWS = {
   turboHeat: (was, is) => stats(is).turboHeat / stats(was).turboHeat - 1,
   turboTorque: (was, is) => (stats(is).tqCyl / base.tqCyl - 1) / (stats(was).tqCyl / base.tqCyl - 1) - 1,
   gearIncome: (was, is) => gearBonus(is, 1) - (was.gbox ? gearBonus(was, 1) : 0),
+  faultLoss: (was, is, { fixes }) => faultLeft(fixes, is) - faultLeft(fixes, was),
 };
 const base = stats(freshLevels());
 const NEEDS = { wg: { turbo: 1 }, ic: { turbo: 1 }, scg: { gbox: 2 } };       // parts that act on another one
@@ -33,7 +34,7 @@ test('every effect in the catalogue does exactly what it says', () => {
   for (const u of UPGRADES) for (const [effect, amount] of Object.entries(u.effects ?? {})) {
     assert.ok(SHOWS[effect], `${u.id}: nothing uses the effect '${effect}'`);
     const was = { ...freshLevels(), ...NEEDS[u.id] }, is = { ...was, [u.id]: was[u.id] + 1 };
-    near(SHOWS[effect](was, is), amount, `${u.id} ${effect}`);
+    near(SHOWS[effect](was, is, u), amount, `${u.id} ${effect}`);
     checked++;
   }
   assert.ok(checked > 30, `${checked} effects checked`);
@@ -45,6 +46,14 @@ test('the shop text states every effect, and no other percentage', () => {
     const amounts = Object.values(u.effects ?? {});
     assert.deepEqual([...(u.desc.match(/[+-]\d+%/g) ?? [])], amounts.filter(x => Math.abs(x) < 1).map(x => pct(x)), u.id);
     for (const x of amounts.filter(x => Math.abs(x) >= 1)) assert.ok(u.desc.includes(String(x)), `${u.id}: ${x} is missing from "${u.desc}"`);
+  }
+});
+
+test('every fault has a part that eases it, and no part ends it or fixes one that does not exist', () => {
+  for (const { id } of FAULTS) assert.ok(UPGRADES.some(u => u.fixes === id), id);
+  for (const u of UPGRADES.filter(u => u.fixes)) {
+    assert.ok(FAULTS.some(f => f.id === u.fixes), u.id);
+    assert.ok(u.effects.faultLoss < 0 && u.max * u.effects.faultLoss > -1, u.id);
   }
 });
 

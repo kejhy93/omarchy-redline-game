@@ -4,7 +4,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
-const source = ['engine.js', 'upgrades.js', 'motion.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
+const source = ['engine.js', 'upgrades.js', 'faults.js', 'motion.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
 const { createMotion, freshLevels } = vm.runInNewContext(`const ACTIONS = {};\n${source}\n;({ createMotion, freshLevels })`);
 
 const FRAME = 1 / 60, DASH_PERIOD = 0.52;                         // the coolant dashes and gaps in engine-drawing.js

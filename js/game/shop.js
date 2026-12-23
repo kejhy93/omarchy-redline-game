@@ -47,7 +47,7 @@ function buildShop() {
       row.className = 'row' + (u.max === 1 ? ' once' : '');
       row.style.setProperty('--g', `var(--${g.color})`);
       row.innerHTML = '<span class="k"></span><span class="n"></span><span class="c"></span><span class="d"></span>';
-      row.firstChild.textContent = u.key;
+      row.firstChild.textContent = u.key ?? '';
       row.children[1].append(u.name, document.createElement('b'));      // the level goes in the <b>
       row.onclick = () => buy(i);
       shop.append(row);
@@ -78,8 +78,8 @@ function refreshShop() {
     row.classList.toggle('maxed', maxed);
     const fading = maxed && now - (fadeFrom[u.id] ?? -Infinity) < SHOP_FADE_MS;
     row.classList.toggle('fading', fading);
-    row.classList.toggle('gone', maxed && !fading);
-    if (maxed && !fading) done.push(summary); else shown.add(u.group);
+    row.classList.toggle('gone', status === 'hidden' || maxed && !fading);
+    if (maxed && !fading) done.push(summary); else if (status !== 'hidden') shown.add(u.group);
     row.classList.toggle('afford', affordable);
   }
   for (const g of GROUPS) groupHeads[g.id].classList.toggle('gone', !shown.has(g.id));

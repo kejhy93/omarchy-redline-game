@@ -10,7 +10,7 @@ const STUBS = `const ACTIONS = {};
     yellow: '#e0af68', blue: '#7aa2f0', magenta: '#ad8ee6', cyan: '#449dab', orange: '#eb927b' };
   const THREE = { MathUtils: { clamp: (x, lo, hi) => Math.max(lo, Math.min(hi, x)) } };
   Math.random = () => 0.5;`;
-const source = ['engine.js', 'upgrades.js', 'colors.js', 'engine-drawing.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
+const source = ['engine.js', 'upgrades.js', 'faults.js', 'colors.js', 'engine-drawing.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
 const { drawEngine, layout, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy } =
   vm.runInNewContext(`${STUBS}\n${source}\n;({ drawEngine, layout, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy })`);
 

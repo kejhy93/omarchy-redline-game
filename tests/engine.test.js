@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
 // the game's files are plain scripts sharing one scope, so load the two needed into one and take out the names under test
-const source = ['engine.js', 'upgrades.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
+const source = ['engine.js', 'upgrades.js', 'faults.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
 const { createEngine, freshLevels, stats, hotLine } = vm.runInNewContext(`${source}\n;({ createEngine, freshLevels, stats, hotLine })`);
 
 const STEP = 1 / 120;

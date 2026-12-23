@@ -3,7 +3,7 @@
 // ---- the engine: RPM, gears, boost, coolant and power ------------------------------------------
 // The physics alone: no money, keys, sound, drawing or saving. createEngine() keeps its state to itself; the game
 // drives it with start() and step(), and everything else only reads the values it returns (rpm, temp, power…).
-// `parts` is always the levels of the fitted parts, keyed by part id. Uses the parts catalogue (upgrades.js). Loads and runs without a browser: see
+// `parts` is always the levels of the fitted parts, keyed by part id. Uses the parts catalogue (upgrades.js) and the faults (faults.js). Loads and runs without a browser: see
 // tests/engine.test.js.
 
 const AMBIENT = 20;                  // °C of the air, and of a cold engine
@@ -53,7 +53,7 @@ function createEngine(random) {
   const smoothstep = (x, lo, hi) => { const k = clamp((x - lo) / (hi - lo), 0, 1); return k * k * (3 - 2 * k); };
 
   // what the rest of the game can read
-  let temp, throttle, boost, catchMiss, derate, torque, power, heatGen, heatOut;
+  let temp, throttle, boost, catchMiss, derate, losses, torque, power, heatGen, heatOut;
   // the crank and the gearbox on it: { rpm, gear, shiftLeft, fuelCut }, moved by turn(). `crank` is the one you see and
   // hear; `plainCrank` turns with it, but without the idle hunting and the flare, and only decides the gear that pays
   let crank, plainCrank;
@@ -66,7 +66,7 @@ function createEngine(random) {
   function start(parts, { temp: coolant = AMBIENT, crankScale = 1 } = {}) {
     crank = stopped(); plainCrank = stopped();
     temp = coolant; throttle = 0; boost = 0; catchMiss = 0;
-    derate = 1; torque = 0; power = 0; heatGen = 0; heatOut = 0;
+    derate = 1; losses = {}; torque = 0; power = 0; heatGen = 0; heatOut = 0;
     crankLeft = (0.8 + 0.08 * parts.cyl) * crankScale; crankT = 0; flare = 0; econRpm = 0;
     hunt = 0; huntGoal = 0; huntTimer = 0;
   }
@@ -153,7 +153,9 @@ function createEngine(random) {
     if (parts.turbo && !pedal && wasThrottle > 0.6 && throttle <= 0.6 && boost > 0.25) {
       if (parts.bov) { events.push('blowoff'); boost *= 0.55; } else { events.push('flutter'); boost *= 0.8; }
     }
-    torque = torqueAt(parts, s, throttle, econRpm);
+    // faults go by the plain RPM too, and there are none until it fires
+    losses = crankLeft > 0 ? {} : faultLosses(parts, { rpm: econRpm, top: econRpm / s.redline, throttle, temp });
+    torque = torqueAt(parts, s, throttle, econRpm) * (1 - totalLoss(losses));
     power = torque * econRpm / 9549;
     heatGen = power * s.heatRatio * (1 + 0.8 * throttle);
     heatOut = s.K * (temp - AMBIENT);
@@ -177,6 +179,7 @@ function createEngine(random) {
       overheating: temp > hot,                            // past the hot line, so the ECU is cutting
       boiling: clamp((temp - (hot - 3)) / 15, 0, 1),      // steam and bubbling, from just under the hot line
       knock: crankLeft > 0 ? 0 : clamp((temp - knockAt) / 20, 0, 1) * Math.min(1, parts.spark / 5 + 0.25 * parts.comp) * (0.3 + 0.7 * throttle),
+      misfire: totalLoss(losses, fault => fault.misfires),   // the share of firings that make no power
       wastegate: parts.wg && parts.turbo ? clamp((boost - 0.75) / 0.25, 0, 1) : 0,   // how far open
       fanWork,                                            // 0 at its slowest turn, 1 flat out
       fanSpeed: fanOn ? 3 + 9 * fanWork : 0,              // radians per second: 0 when stopped, else 3 to 12
@@ -185,13 +188,20 @@ function createEngine(random) {
   }
 
   // how many °C one more level of a cooling part would take off where the coolant is settling right now.
-  // Above the line a cooler engine gets RPM back and makes more heat, so solve T = 20 + heat(derate(T)) / K.
+  // Above the line a cooler engine gets RPM back, which changes its heat and what the faults take, so solve
+  // T = 20 + heat(share(T)) / K.
   function coolingGain(parts, id) {
-    const full = power / Math.max(derate, 0.01);          // the power it would make without the ECU cut
+    // the power and the RPM it would have without the ECU cut, and the power without the faults either
+    const uncut = 1 / Math.max(derate, 0.01), full = power / (1 - totalLoss(losses)) * uncut, fullRpm = econRpm * uncut;
     const settle = fitted => {
       const s = stats(fitted), heat = full * s.heatRatio * (1 + 0.8 * throttle) / s.K;
-      let lo = 20, hi = Math.min(150, 20 + heat);          // T - 20 - heat·derate(T) rises with T: bisect (150 °C cap)
-      for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (t - 20 - heat * derateAt(s, t) > 0) hi = t; else lo = t; }
+      // the share of the full power left at a coolant temperature
+      const share = t => {
+        const cut = derateAt(s, t), rpm = fullRpm * cut;
+        return cut * (1 - totalLoss(faultLosses(fitted, { rpm, top: rpm / s.redline, throttle, temp: t })));
+      };
+      let lo = 20, hi = Math.min(150, 20 + heat);          // T - 20 - heat·share(T) rises with T: bisect (150 °C cap)
+      for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (t - 20 - heat * share(t) > 0) hi = t; else lo = t; }
       return lo;
     };
     return settle(parts) - settle({ ...parts, [id]: parts[id] + 1 });
@@ -211,7 +221,8 @@ function createEngine(random) {
     get fuelCut() { return crank.fuelCut; },   // on the rev limiter
     get catchMiss() { return catchMiss; },  // 1 as it catches, fading to 0: how raggedly it fires
     get derate() { return derate; },        // the ECU's RPM share: 1 = no cut
-    get torque() { return torque; },        // Nm
+    get losses() { return losses; },        // the share of torque each fault takes, by fault id
+    get torque() { return torque; },        // Nm, after the faults
     get power() { return power; },          // kW
     get heatGen() { return heatGen; },      // kW into the coolant
     get heatOut() { return heatOut; },      // kW out of it
