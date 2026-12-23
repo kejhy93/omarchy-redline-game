@@ -147,7 +147,7 @@ function createEngine(random) {
   const coldness = () => clamp((60 - temp) / 40, 0, 1);
 
   // What shape the engine is in right now, for whatever shows it: the drawing and the sound work from these same values,
-  // so what you see and what you hear agree. Shares run from 0 to 1.
+  // so what you see and what you hear agree. Conditions are true or false, or run from 0 to 1, unless a unit is given.
   function conditions(parts) {
     const turning = rpm > 30, hot = hotLine(parts), fanOn = parts.fan > 0 && turning;
     const fanWork = fanOn ? clamp((temp - 50) / 60, 0, 1) : 0;
@@ -160,9 +160,9 @@ function createEngine(random) {
       boiling: clamp((temp - (hot - 3)) / 15, 0, 1),      // steam and bubbling, from just under the hot line
       knock: crankLeft > 0 ? 0 : clamp((temp - knockAt) / 20, 0, 1) * Math.min(1, parts.spark / 5 + 0.25 * parts.comp) * (0.3 + 0.7 * throttle),
       wastegate: parts.wg && parts.turbo ? clamp((boost - 0.75) / 0.25, 0, 1) : 0,   // how far open
-      fanWork,                                            // how hard it works, on top of its slowest turn
-      fanSpeed: fanOn ? 3 + 9 * fanWork : 0,              // radians per second
-      fanBlades: 3 + Math.min(parts.fan, 5),
+      fanWork,                                            // 0 at its slowest turn, 1 flat out
+      fanSpeed: fanOn ? 3 + 9 * fanWork : 0,              // radians per second: 0 when stopped, else 3 to 12
+      fanBlades: 3 + Math.min(parts.fan, 5),              // how many: 3 to 8
     };
   }
 

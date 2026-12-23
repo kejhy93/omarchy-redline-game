@@ -128,8 +128,10 @@ test('conditions: a cold engine warms up, then boils and overheats around the ho
 
 test('conditions: the fan needs fitting and a turning engine, and works harder when hot', () => {
   const after = (levels, temp, seconds) => { const parts = build(levels), engine = started(parts, { temp }); run(engine, parts, seconds); return engine.conditions(parts); };
-  assert.equal(after({}, 100, 0.5).fanSpeed, 0);
-  assert.equal(after({ fan: 2 }, 100, 0).fanSpeed, 0);
+  for (const still of [after({}, 100, 0.5), after({ fan: 2 }, 100, 0)]) {      // no fan; a fan on a stopped engine
+    assert.equal(still.fanSpeed, 0);
+    assert.equal(still.fanWork, 0);
+  }
   const cold = after({ fan: 2 }, 20, 0.5), hot = after({ fan: 2 }, 100, 0.5);
   assert.equal(cold.fanSpeed, 3);
   assert.ok(hot.fanSpeed > cold.fanSpeed && hot.fanWork > 0);
