@@ -54,6 +54,15 @@ test('levels of one part add up, and different parts multiply', () => {
   near(torque({ bore: 4, inj: 10 }), 8, 'with ten levels of +30%');
 });
 
+test('the redline: crank or flywheel raise it, then each extra cylinder takes its share, to the nearest 10 rpm', () => {
+  const redline = levels => stats({ ...freshLevels(), ...levels }).redline;
+  assert.equal(redline({}), 1800);
+  assert.equal(redline({ crank: 5 }), 3800);
+  assert.equal(redline({ fly: 4 }), 3200);
+  assert.equal(redline({ cyl: 2 }), 1690);                                   // 1692: -6%
+  assert.equal(redline({ crank: 5, cyl: 3 }), 3340);                         // 3344: -12%
+});
+
 test('parts that work together: wastegate, intercooler and velocity stacks', () => {
   const at = levels => ({ ...freshLevels(), ...levels });
   near(stats(at({ turbo: 2, wg: 2 })).tqCyl / base.tqCyl, 1 + 0.6 * 2 * 1.3, 'turbo with a wastegate');

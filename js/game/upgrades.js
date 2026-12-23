@@ -37,8 +37,10 @@ const pct = share => `${share < 0 ? '-' : '+'}${Math.round(Math.abs(share) * 100
 // `effects` holds what one level does, and is the only place those numbers live: the engine and the income add them up, and
 // `desc` gets them to write the shop text. Shares: 0.06 = 6% more per level, -0.04 = 4% less.
 //   torque, heat, cooling, idle      multiply the engine's own; see multiplier()
-//   redline (rpm), hotLine (°C)      add to it
-//   boostHeat, turboTorque, turboHeat, intercooling, redlineTorque, redlineLoss   act together in stats() and torqueAt()
+//   hotLine (°C)                     adds to it
+//   redline (rpm), redlineLoss       the first adds to the redline of a one-cylinder engine; then every extra cylinder takes
+//                                    its loss as a share of that sum, so on a long crank +400 rpm gives less than 400
+//   boostHeat, turboTorque, turboHeat, intercooling, redlineTorque   act together in stats() and torqueAt()
 //   gearIncome                       income per engaged gear
 // What a part does beyond a number (lag, inertia, knock, sound) stays with the code that does it.
 // `excludes` names a part that can't be fitted alongside this one in the same run.
