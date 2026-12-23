@@ -2,14 +2,15 @@
 
 // ---- drawing -----------------------------------------------------------------------------------
 const S = 3.2, R = 0.75, ROD = 2.6;
-const layout = n => {
+const layout = L => {
+  const n = L.cyl;
   const fanR = L.fan ? Math.min(2.1, 1.5 + 0.03 * L.fan) : 0;
   const xR = -S / 2 - 2.9, xF = (n - 1) * S + S / 2 + 2.0;
   return { n, xR, xF, fanR, left: xR - 1 - (fanR ? fanR * 2 + 0.3 : 0.4), right: xF + (L.gbox ? 4.3 : 3.4), top: -8.6, bottom: 3.3 };
 };
 
 function render2D(dt) {
-  const { rpm, temp, throttle, boost, derate, gear: gearNo } = engine;
+  const { rpm, temp, throttle, boost, derate, gear: gearNo } = engine, L = run.parts;
   const c = ctx, W = cv.width, H = cv.height;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.fillStyle = P.background;
@@ -18,7 +19,7 @@ function render2D(dt) {
   // fit the engine into the space left of the shop, above the gauges; ease when it grows
   const shopW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--shopw')) || 340;
   const ax = 20, ay = 90, aw = innerWidth - shopW - 50, ah = innerHeight - ay - 175;
-  const lay = layout(L.cyl);
+  const lay = layout(L);
   const goal = [lay.left, lay.right, lay.top, lay.bottom];
   if (!view) view = goal.slice();
   else for (let i = 0; i < 4; i++) view[i] = THREE.MathUtils.damp(view[i], goal[i], 3, dt);

@@ -288,7 +288,7 @@ const forgetEngineEvents = () => _toPlay.clear();   // a new engine must not pla
 
 let wgOpen = false;
 function updateAudio() {
-  const { rpm, temp, throttle, boost, cranking, fuelCut, catchMiss, gear: gearNo } = engine;
+  const { rpm, temp, throttle, boost, cranking, fuelCut, catchMiss, gear: gearNo } = engine, L = run.parts;
   const e = engineAudio(), played = _muted ? [] : [..._toPlay];
   _toPlay.clear();                      // muted or not loaded yet: the moment has passed, never play it late
   if (!e) return;

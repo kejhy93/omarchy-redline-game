@@ -3,13 +3,11 @@
 function buy(index) {
   const u = UPGRADES[index];
   if (!u || state !== 'playing') return;
-  if (isMaxed(u)) return; // maxed rows are hidden, so their hotkeys stay silent
-  if (!isUnlocked(u)) return sound(140, 0.12, 'square', 110, 0.05);
-  const c = costOf(u);
-  if (money < c) { sound(160, 0.1, 'square', 130, 0.05); return toast(`Need $${fmt(c - money)} more`); }
-  money -= c;
-  L[u.id]++;
-  if (isMaxed(u)) u.fadeFrom = performance.now(); // show "max"/"fitted" for a beat, then fold the row away
+  const { refused, short } = run.buy(u), L = run.parts;
+  if (refused === 'maxed') return; // maxed rows are hidden, so their hotkeys stay silent
+  if (refused === 'locked') return sound(140, 0.12, 'square', 110, 0.05);
+  if (refused === 'money') { sound(160, 0.1, 'square', 130, 0.05); return toast(`Need $${fmt(short)} more`); }
+  if (isMaxed(u, L)) u.fadeFrom = performance.now(); // show "max"/"fitted" for a beat, then fold the row away
   const row = u.row;
   row.classList.add('bump'); setTimeout(() => row.classList.remove('bump'), 90);
   noise(0.08, 0.15, 3000);
@@ -62,19 +60,20 @@ function buildShop() {
 const _setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 const SHOP_FADE_MS = 1050; // keep in sync with the .row.fading animation (delay + duration) in style.css
 function refreshShop() {
+  const L = run.parts, { money, earned, knowhow, rebuildPoints: pts, rebuildSpan: [from, to] } = run;
   const s = stats(L), now = performance.now(), done = [];
   UPGRADES.forEach((u, i) => {
     const row = u.row, [, n, c, d] = row.children;
-    const unlocked = isUnlocked(u), maxed = isMaxed(u), cost = costOf(u);
+    const unlocked = isUnlocked(u, L), maxed = isMaxed(u, L), cost = costOf(u, L);
     const lvl = u.id === 'cyl' || u.max === 1 ? '' : u.max ? `Lv ${L[u.id]}/${u.max}` : `Lv ${L[u.id]}`;
     n.innerHTML = `${u.name}<b>${lvl}</b>`;
-    _setText(c, excludedBy(u) ? 'excluded' : !unlocked ? 'locked' : maxed ? (u.max === 1 ? 'fitted' : 'max') : '$' + fmt(cost));
+    _setText(c, excludedBy(u, L) ? 'excluded' : !unlocked ? 'locked' : maxed ? (u.max === 1 ? 'fitted' : 'max') : '$' + fmt(cost));
     const gain = u.cool && unlocked && !maxed && u.id !== 'ecu' ? engine.coolingGain(L, u.id) : 0;
-    const ex = excludedBy(u);
+    const ex = excludedBy(u, L);
     _setText(d, ex ? `Can't fit with the ${ex.name.toLowerCase()}`
       : !unlocked ? `Needs ${u.needs}`
       : gain >= 0.05 ? `${u.desc} · next: -${gain < 10 ? gain.toFixed(1) : Math.round(gain)} °C`
-      : u.now && (L[u.id] || u.id === 'cyl' || u.id === 'cam') ? `${u.desc} · ${u.now(s)}` : u.desc);
+      : u.now && (L[u.id] || u.id === 'cyl' || u.id === 'cam') ? `${u.desc} · ${u.now(s, L)}` : u.desc);
     row.classList.toggle('locked', !unlocked);
     row.classList.toggle('maxed', maxed);
     const fading = maxed && now - (u.fadeFrom || -Infinity) < SHOP_FADE_MS;
@@ -88,11 +87,11 @@ function refreshShop() {
   fitted.classList.toggle('gone', !done.length);
   _setText(fitted.lastChild, list);
   if (fitted.title !== list) fitted.title = list;
-  const rb = $('rebuild'), [, n, c, d, prog] = rb.children, [bar, eta] = prog.children, pts = rebuildPoints();
-  const [from, to] = rebuildSpan(), left = Math.max(0, to - earned);
+  const rb = $('rebuild'), [, n, c, d, prog] = rb.children, [bar, eta] = prog.children;
+  const left = Math.max(0, to - earned);
   n.innerHTML = `Rebuild engine<b>know-how ${knowhow}</b>`;
   _setText(c, pts ? `+${pts}` : '$' + fmt(REBUILD_AT));
-  _setText(d, pts ? `Tear down for +${pts} · +${pts + 1} at $${fmt(to)} earned` : `Opens at $${fmt(REBUILD_AT)} earned · now +${knowhow * 10}% $`);
+  _setText(d, pts ? `Tear down for +${pts} · +${pts + 1} at $${fmt(to)} earned` : `Opens at $${fmt(REBUILD_AT)} earned · now +${knowhowPercent()}% $`);
   _setText(eta, `$${fmt(left)} to go · ${incomeAvg > 0.01 ? '~' + fmtTime(left / incomeAvg) : '—'}`);
   bar.firstChild.style.width = `${(Math.min(1, Math.max(0, (earned - from) / (to - from))) * 100).toFixed(1)}%`;
   rb.classList.toggle('afford', pts > 0);

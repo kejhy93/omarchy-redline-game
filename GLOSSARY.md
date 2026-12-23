@@ -25,3 +25,24 @@ _Avoid_: Overheat threshold
 **ECU cut**:
 The share of RPM the ECU takes away above the hot line.
 _Avoid_: Throttling (that is the player's pedal)
+
+**Run**:
+One engine's life, from a single piston until it is rebuilt: its money, its fitted parts and what it has earned.
+_Avoid_: Round, game, session
+
+**Earned**:
+All the dollars a run has made, whatever was spent. It decides what a rebuild is worth, and it is the score.
+_Avoid_: Money (that is what is left to spend)
+
+**Rebuild**:
+Trading the current run for know-how and starting a new one.
+_Avoid_: Prestige, reset
+
+**Know-how**:
+What rebuilding gives: a permanent bonus on all income that carries over to every later run.
+
+**Best**:
+The most ever earned in one run.
+
+**Seeded game**:
+A game started with a fixed seed, to replay the same one. It starts from nothing and never touches the player's save.

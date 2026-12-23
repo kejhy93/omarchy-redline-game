@@ -3,7 +3,7 @@
 function draw(dt) {
   clock += dt;
   if (clock > toastUntil) $('toast').classList.remove('show');
-  const { rpm, temp, throttle, boost } = engine;
+  const { rpm, temp, throttle, boost } = engine, L = run.parts;
   const live = state !== 'paused';
   if (live) {
     const vr = 1.1 * Math.pow(Math.max(rpm, 0) / 1000, 0.8);     // slowed down so the eye can follow
@@ -38,8 +38,8 @@ function draw(dt) {
   render2D(dt);
   texture.needsUpdate = true;
 
-  _setText($('money'), '$' + fmt(money));
-  _setText($('rate'), `$${fmt(income)} / s${knowhow ? `  ·  ×${knowhowBonus().toFixed(1)} know-how` : ''}`);
+  _setText($('money'), '$' + fmt(run.money));
+  _setText($('rate'), `$${fmt(income)} / s${run.knowhow ? `  ·  ×${run.bonus.toFixed(1)} know-how` : ''}`);
   _setText($('sound-btn'), _muted ? 'OFF' : 'ON');
   const rev = $('rev');
   rev.classList.toggle('locked', !L.throttle);

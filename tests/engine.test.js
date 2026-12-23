@@ -1,6 +1,6 @@
 'use strict';
 
-// The engine on its own, without a browser. Run with: node --test tests/engine.test.js
+// The engine on its own, without a browser. Run every test with: node --test tests/*.test.js
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
