@@ -2,7 +2,7 @@
 
 function draw(dt) {
   clock += dt;
-  if (clock > toastUntil) $('toast').classList.remove('show');
+  advanceToasts();
   const { rpm, throttle } = engine, L = run.parts;
   const now = engine.conditions(L);                        // worked out once, for the sound and the drawing alike
   const live = state !== 'paused';

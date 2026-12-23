@@ -21,6 +21,7 @@ function startEngine(options) {
   engine.start(run.parts, options);
   motion.start(run.parts);
   forgetEngineEvents();
+  forgetNotices();
 }
 
 function persist() {
