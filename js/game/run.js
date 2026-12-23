@@ -85,7 +85,7 @@ function createRun(store) {
   // Loses everything, know-how and best included, and saves that.
   function wipe() {
     knowhow = 0; best = null;
-    store.remove('best');
+    for (const key of ['state', 'knowhow', 'best']) store.remove(key);   // first, so a failed write can't bring it back
     begin();
     save();
   }

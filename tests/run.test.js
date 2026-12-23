@@ -96,6 +96,14 @@ test('a wipe loses everything, for good', () => {
   for (const r of [run, createRun(store)]) assert.deepEqual([r.money, r.earned, r.parts.bore, r.knowhow, r.best], [0, 0, 0, 0, null]);
 });
 
+test('a wiped run stays gone even when the store can no longer write', () => {
+  const { store } = runWith({ earned: 9e6, money: 9, L: { bore: 9 } }, { knowhow: 7, best: 9e6 });
+  const full = { ...store, set() {} };                            // like the frame's store when the browser refuses a write
+  createRun(full).wipe();
+  const run = createRun(full);
+  assert.deepEqual([run.money, run.earned, run.parts.bore, run.knowhow, run.best], [0, 0, 0, 0, null]);
+});
+
 test('a save from before a part existed still loads', () => {
   const { run } = runWith({ L: { bore: 3 } });
   assert.equal(run.parts.bore, 3);
