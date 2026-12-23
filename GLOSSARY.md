@@ -29,6 +29,10 @@ _Avoid_: State, status
 **Feel**:
 Engine behaviour that is seen and heard but never changes what the engine earns, such as idle hunting, the flare on starting, or bouncing off the limiter.
 
+**Income**:
+The dollars the engine's power brings in each second, raised by the gear it is in and by know-how.
+_Avoid_: Earned (that is the run's total so far)
+
 **Hot line**:
 The coolant temperature where the ECU starts cutting RPM.
 _Avoid_: Overheat threshold

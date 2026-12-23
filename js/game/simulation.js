@@ -10,10 +10,8 @@ function update(dt) {
     else if (event === 'upshift') { if (run.parts.dog) shake = Math.max(shake, 0.03); }
     else hearEngine(event);
   }
-  income = engine.power * 1.2 * run.bonus * (1 + gearBonus(run.parts) * engine.gear);
-  run.earn(income * dt);
+  income.earn(dt, engine, run);
   score = run.earned;
-  incomeAvg += (income - incomeAvg) * (1 - Math.exp(-dt / 6));   // ~6 s average so a blip on the throttle doesn't swing the ETA
   const pts = run.rebuildPoints;
   if (rebuildSeen >= 0 && pts > rebuildSeen) {
     toast(rebuildSeen ? `Rebuild value up: +${pts} know-how` : `Rebuild open: +${pts} know-how (press R)`);

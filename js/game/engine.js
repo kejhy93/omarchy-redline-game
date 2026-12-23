@@ -53,17 +53,56 @@ function createEngine(random) {
   const smoothstep = (x, lo, hi) => { const k = clamp((x - lo) / (hi - lo), 0, 1); return k * k * (3 - 2 * k); };
 
   // what the rest of the game can read
-  let rpm, temp, throttle, boost, gear, fuelCut, catchMiss, derate, torque, power, heatGen, heatOut;
-  // cold start: seconds of cranking left and done, then the flare as it catches; plain RPM (see step); idle hunting; shifting
-  let crankLeft, crankT, flare, econRpm, hunt, huntGoal, huntTimer, shiftLeft;
+  let temp, throttle, boost, catchMiss, derate, torque, power, heatGen, heatOut;
+  // the crank and the gearbox on it: { rpm, gear, shiftLeft, fuelCut }, moved by turn(). `crank` is the one you see and
+  // hear; `plainCrank` turns with it, but without the idle hunting and the flare, and only decides the gear that pays
+  let crank, plainCrank;
+  // cold start: seconds of cranking left and done, then the flare as it catches; plain RPM (see step); idle hunting
+  let crankLeft, crankT, flare, econRpm, hunt, huntGoal, huntTimer;
+  const stopped = () => ({ rpm: 0, gear: 0, shiftLeft: 0, fuelCut: false });
 
   // cold start: the starter cranks for a moment (longer with more cylinders), then it catches and flares.
   // `crankScale` stretches the cranking.
   function start(parts, { temp: coolant = AMBIENT, crankScale = 1 } = {}) {
-    rpm = 0; temp = coolant; throttle = 0; boost = 0; gear = 0; fuelCut = false; catchMiss = 0;
+    crank = stopped(); plainCrank = stopped();
+    temp = coolant; throttle = 0; boost = 0; catchMiss = 0;
     derate = 1; torque = 0; power = 0; heatGen = 0; heatOut = 0;
     crankLeft = (0.8 + 0.08 * parts.cyl) * crankScale; crankT = 0; flare = 0; econRpm = 0;
-    hunt = 0; huntGoal = 0; huntTimer = 0; shiftLeft = 0;
+    hunt = 0; huntGoal = 0; huntTimer = 0;
+  }
+
+  // how fast the RPM can climb and fall, in rpm per second: a capped climb and a slow fall, so a rev is a long rising note
+  // rather than a snap
+  const pace = s => ({ climb: (450 + 0.12 * s.redline) / s.inertia, fall: 650 / s.inertia });
+
+  // Turns a crank towards a target RPM for dt seconds, with its rev limiter and gearbox. Returns its shifts, as step() does.
+  function turn(on, dt, target, parts, s) {
+    const events = [], { climb, fall } = pace(s);
+    // gearbox: press the rev and it drops into 1st; near the redline it shifts up (clutch in for a moment, then the
+    // RPM drops by the ratio step); higher gears pull harder, so RPM climbs slower. Lift off and it stays in gear,
+    // coasting down. When the RPM sags too low it drops a gear with a rev-matching blip, and back at idle it slips
+    // into neutral. The downshift point stays well under where the blip would trigger the next upshift.
+    const gears = gearCount(parts);
+    const downAt = Math.min(Math.max(0.5 * s.redline, 1.2 * s.idle), 0.6 * s.redline);
+    if (gears && throttle > 0.5 && !on.gear) { on.gear = 1; events.push('shift'); }
+    else if (on.gear && on.shiftLeft <= 0) {
+      if (throttle < 0.3 && on.rpm <= s.idle * 1.08) on.gear = 0;
+      else if (on.gear > 1 && on.rpm < downAt) { on.gear--; on.rpm *= GEAR_RATIOS[on.gear] / GEAR_RATIOS[on.gear + 1]; events.push('shift'); }
+    }
+    let clutch = false;
+    if (on.shiftLeft > 0) {
+      on.shiftLeft -= dt; clutch = true;
+      if (on.shiftLeft <= 0) { on.gear++; on.rpm *= GEAR_RATIOS[on.gear] / GEAR_RATIOS[on.gear - 1]; events.push('shift', 'upshift'); }
+    } else if (on.gear && on.gear < gears && on.rpm >= s.redline * 0.95) on.shiftLeft = parts.dog ? 0.04 : 0.22;
+    const load = on.gear ? 1 + 0.3 * (on.gear - 1) : 1;
+    // rev limiter: a hard fuel cut at the redline until RPM drops ~80 rpm, then fuel comes back
+    if (on.rpm >= s.redline) on.fuelCut = true;
+    else if (on.rpm < s.redline - 80) on.fuelCut = false;
+    if (on.fuelCut) on.rpm -= 1300 / s.inertia * dt;
+    else if (clutch) on.rpm -= fall * 0.6 * dt;                             // mid-shift: off the gas
+    else on.rpm += clamp((target - on.rpm) * 1.6, -fall, climb / load) * dt;
+    on.rpm = Math.min(on.rpm, s.redline + 5);
+    return events;
   }
 
   // Moves the engine on by dt seconds. `rev`: the player is asking for revs (ignored without a pedal, or while cranking).
@@ -76,12 +115,11 @@ function createEngine(random) {
     // throttle lag: one throttle plate and a long plenum fill slowly; individual throttle bodies answer at once
     throttle = damp(throttle, want, parts.itb ? (want > throttle ? 4.5 : 3.5) : (want > throttle ? 1.1 : 1.2), dt);
     derate = derateAt(s, temp);
-    const inertia = s.inertia;
     if (crankLeft > 0) {
       // starter motor: ~250 rpm, lurching on every compression stroke, no combustion yet
       crankT += dt;
       if (!holdCrank || crankT > 3) crankLeft -= dt;
-      rpm = 250 * (1 + 0.14 * Math.sin(crankT * Math.PI * 2 * 250 / 120 * parts.cyl));
+      crank.rpm = plainCrank.rpm = 250 * (1 + 0.14 * Math.sin(crankT * Math.PI * 2 * 250 / 120 * parts.cyl));
       if (crankLeft <= 0) {
         flare = 1 + 0.05 * parts.cyl; catchMiss = 1;                    // it catches: ragged first firings, then a flare
         events.push('caught');
@@ -99,39 +137,17 @@ function createEngine(random) {
       // past ~90% pedal the target overshoots the redline, so a held rev bounces off the limiter
       const over = s.redline * 0.15 * smoothstep(throttle, 0.85, 1);
       const target = ((s.idle + (s.redline - s.idle) * throttle) * (1 + hunt * huntAmp + 0.35 * flare) + over) * derate;
-      // a capped climb and a slow fall, so a rev is a long rising note rather than a snap
-      const climb = (450 + 0.12 * s.redline) / inertia, fall = 650 / inertia;    // rpm per second
-      // gearbox: press the rev and it drops into 1st; near the redline it shifts up (clutch in for a moment, then the
-      // RPM drops by the ratio step); higher gears pull harder, so RPM climbs slower. Lift off and it stays in gear,
-      // coasting down. When the RPM sags too low it drops a gear with a rev-matching blip, and back at idle it slips
-      // into neutral. The downshift point stays well under where the blip would trigger the next upshift.
-      const gears = gearCount(parts);
-      const downAt = Math.min(Math.max(0.5 * s.redline, 1.2 * s.idle), 0.6 * s.redline);
-      if (gears && throttle > 0.5 && !gear) { gear = 1; events.push('shift'); }
-      else if (gear && shiftLeft <= 0) {
-        if (throttle < 0.3 && rpm <= s.idle * 1.08) gear = 0;
-        else if (gear > 1 && rpm < downAt) { gear--; rpm *= GEAR_RATIOS[gear] / GEAR_RATIOS[gear + 1]; events.push('shift'); }
-      }
-      let clutch = false;
-      if (shiftLeft > 0) {
-        shiftLeft -= dt; clutch = true;
-        if (shiftLeft <= 0) { gear++; rpm *= GEAR_RATIOS[gear] / GEAR_RATIOS[gear - 1]; events.push('shift', 'upshift'); }
-      } else if (gear && gear < gears && rpm >= s.redline * 0.95) shiftLeft = parts.dog ? 0.04 : 0.22;
-      const load = gear ? 1 + 0.3 * (gear - 1) : 1;
-      // rev limiter: a hard fuel cut at the redline until RPM drops ~80 rpm, then fuel comes back
-      if (rpm >= s.redline) fuelCut = true;
-      else if (rpm < s.redline - 80) fuelCut = false;
-      if (fuelCut) rpm -= 1300 / inertia * dt;
-      else if (clutch) rpm -= fall * 0.6 * dt;                              // mid-shift: off the gas
-      else rpm += clamp((target - rpm) * 1.6, -fall, climb / load) * dt;
-      rpm = Math.min(rpm, s.redline + 5);
-      // the economy runs on plain RPM, without the hunt, the flare or the limiter bounce, so feel never moves money
-      const plain = (s.idle + (s.redline - s.idle) * throttle) * derate;
-      econRpm += clamp((plain - econRpm) * 1.6, -fall, climb) * dt;
+      events.push(...turn(crank, dt, target, parts, s));
+      // the economy runs on plain RPM, without the hunt, the flare or the limiter bounce, and on the gear a crank without
+      // hunt and flare would be in, so feel never moves money
+      const plain = s.idle + (s.redline - s.idle) * throttle, { climb, fall } = pace(s);
+      econRpm += clamp((plain * derate - econRpm) * 1.6, -fall, climb) * dt;
+      // it keeps the pull past the redline: that follows the pedal alone, and without it the shifts, and the pay, come late
+      turn(plainCrank, dt, (plain + over) * derate, parts, s);
     }
     // turbo boost: spools up with lag (a bigger turbo spools slower), bleeds off faster. A supercharger is belt-driven:
     // its boost follows RPM at once
-    const boostWant = (parts.turbo || parts.sc) && crankLeft <= 0 ? clamp(rpm / s.redline, 0, 1) ** (parts.sc ? 1 : 1.5) * (parts.sc ? 0.4 + 0.6 * throttle : throttle) : 0;
+    const boostWant = (parts.turbo || parts.sc) && crankLeft <= 0 ? clamp(crank.rpm / s.redline, 0, 1) ** (parts.sc ? 1 : 1.5) * (parts.sc ? 0.4 + 0.6 * throttle : throttle) : 0;
     boost += (boostWant - boost) * (1 - Math.exp(-dt / (parts.sc ? 0.05 : boostWant > boost ? 1 + 0.12 * Math.min(parts.turbo, 8) : 0.6)));
     // lifting off with boost up: the blow-off valve dumps it, or without one the compressor surges (flutter)
     if (parts.turbo && !pedal && wasThrottle > 0.6 && throttle <= 0.6 && boost > 0.25) {
@@ -151,7 +167,7 @@ function createEngine(random) {
   // What shape the engine is in right now, for whatever shows it: the drawing and the sound work from these same values,
   // so what you see and what you hear agree. Conditions are true or false, or run from 0 to 1, unless a unit is given.
   function conditions(parts) {
-    const turning = rpm > 30, hot = hotLine(parts), fanOn = parts.fan > 0 && turning;
+    const turning = crank.rpm > 30, hot = hotLine(parts), fanOn = parts.fan > 0 && turning;
     const fanWork = fanOn ? clamp((temp - 50) / 60, 0, 1) : 0;
     // knock: hot coolant, lots of spark advance or compression, and load; better fuel pushes it back
     const knockAt = 95 - 4 * parts.comp + 5 * parts.race;
@@ -183,13 +199,16 @@ function createEngine(random) {
 
   return {
     start, step, conditions, coolingGain,
-    get rpm() { return rpm; },
+    get rpm() { return crank.rpm; },
     get temp() { return temp; },            // coolant, °C
     get throttle() { return throttle; },    // 0..1, after the lag
     get boost() { return boost; },          // 0..1
-    get gear() { return gear; },            // 0 = neutral
+    get gear() { return crank.gear; },      // 0 = neutral
+    // the gear income counts: `gear` without feel. Usually the same; when you lift off right at a shift, one may make it and
+    // the other not, and they stay a gear or two apart until the engine has coasted down
+    get payingGear() { return plainCrank.gear; },
     get cranking() { return crankLeft > 0; },
-    get fuelCut() { return fuelCut; },      // on the rev limiter
+    get fuelCut() { return crank.fuelCut; },   // on the rev limiter
     get catchMiss() { return catchMiss; },  // 1 as it catches, fading to 0: how raggedly it fires
     get derate() { return derate; },        // the ECU's RPM share: 1 = no cut
     get torque() { return torque; },        // Nm

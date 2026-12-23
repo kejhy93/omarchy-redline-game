@@ -88,11 +88,11 @@ function refreshShop() {
   _setText(fitted.lastChild, list);
   if (fitted.title !== list) fitted.title = list;
   const rb = $('rebuild'), [, n, c, d, prog] = rb.children, [bar, eta] = prog.children;
-  const left = Math.max(0, to - earned);
+  const left = Math.max(0, to - earned), wait = income.secondsToEarn(left);
   n.innerHTML = `Rebuild engine<b>know-how ${knowhow}</b>`;
   _setText(c, pts ? `+${pts}` : '$' + fmt(REBUILD_AT));
   _setText(d, pts ? `Tear down for +${pts} · +${pts + 1} at $${fmt(to)} earned` : `Opens at $${fmt(REBUILD_AT)} earned · now +${knowhowPercent()}% $`);
-  _setText(eta, `$${fmt(left)} to go · ${incomeAvg > 0.01 ? '~' + fmtTime(left / incomeAvg) : '—'}`);
+  _setText(eta, `$${fmt(left)} to go · ${wait === null ? '—' : '~' + fmtTime(wait)}`);
   bar.firstChild.style.width = `${(Math.min(1, Math.max(0, (earned - from) / (to - from))) * 100).toFixed(1)}%`;
   rb.classList.toggle('afford', pts > 0);
 }

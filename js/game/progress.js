@@ -3,7 +3,7 @@
 // ---- runs, saving, rebuilding ------------------------------------------------------------------
 // what every new run starts with on screen, after a rebuild or a wipe
 function freshRun() {
-  score = 0; incomeAvg = 0; rebuildSeen = -1;
+  score = 0; income.forget(); rebuildSeen = -1;
   forgetFades();                       // a new run starts with no pending shop fade-outs
   startEngine({ crankScale: 1.6 });    // a freshly built engine cranks a little longer
   showBest();
@@ -11,7 +11,7 @@ function freshRun() {
 
 function reset() {
   const { resumed, temp } = run.load();
-  score = run.earned; incomeAvg = 0; rebuildSeen = -1;
+  score = run.earned; income.forget(); rebuildSeen = -1;
   startEngine({ temp: temp ?? AMBIENT });
   showBest();
   $('start-word').textContent = resumed ? 'to fire it back up' : 'to start the engine';

@@ -1,0 +1,28 @@
+'use strict';
+
+// ---- income: what the engine's power is worth ---------------------------------------------------
+// The one rule that turns power into dollars, the rate it gives now, and how long earning more will take at that rate.
+// The run keeps the money; this only works out how much. Uses the parts catalogue (upgrades.js). Runs without a browser:
+// see tests/income.test.js.
+
+const DOLLARS_PER_KW = 1.2;          // per second, for each kW
+const AVERAGE_OVER = 6;              // seconds, so a blip on the throttle doesn't swing the time left
+
+// income bonus for being in a gear (0 = neutral): road speed is money
+const gearBonus = (parts, gear) => (EFFECTS.gbox.gearIncome + EFFECTS.scg.gearIncome * parts.scg) * gear;
+
+function createIncome() {
+  let rate = 0, average = 0;
+  return {
+    // Earns dt seconds of the engine's power for the run. It pays by the engine's payingGear, so feel never moves money.
+    earn(dt, engine, run) {
+      rate = engine.power * DOLLARS_PER_KW * run.bonus * (1 + gearBonus(run.parts, engine.payingGear));
+      run.earn(rate * dt);
+      average += (rate - average) * (1 - Math.exp(-dt / AVERAGE_OVER));
+    },
+    forget() { rate = 0; average = 0; },                     // for a new engine, which has earned nothing yet
+    // how many seconds earning this many dollars takes at the average rate, or null while there is hardly any income
+    secondsToEarn(dollars) { return average > 0.01 ? dollars / average : null; },
+    get rate() { return rate; },                             // dollars per second, now
+  };
+}
