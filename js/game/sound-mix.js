@@ -83,6 +83,8 @@ function createSoundMix(random) {
       knock: now.knock,
       // valve tick: crisper with a sport cam, louder cold (oil not at the lifters yet), lost in the exhaust at high RPM
       tick: (0.3 + 0.14 * Math.min(parts.cam, 5)) * clamp(1 - (r - 1000) / 4500, 0.15, 1) * (1 + 0.8 * now.cold),
+      // valves that float slam shut late and bounce
+      clatter: now.valveFloat,
       tickTone: parts.overlap / 4,
       tickCrisp: Math.min(parts.cam, 5) / 5,
       // longer crank, longer headers: more cylinders lower the pipe note a touch (the pipe's delay, in seconds)

@@ -38,11 +38,11 @@ function recordingCanvas() {
 }
 
 // the shapes and the labels drawn for an engine with these parts
-function picture(levels, crankDeg) {
+function picture(levels, crankDeg, condition = {}) {
   const parts = { ...freshLevels(), ...levels }, engine = createEngine(() => 0.5), { c, shapes } = recordingCanvas();
   engine.start(parts);
   const motion = { crankDeg, flow: 0, fanAngle: 0, turboAngle: 0, clock: 0, puffs: [], steam: [], appear: Array(8).fill(1) };
-  const labels = drawEngine(c, { engine, L: parts, now: engine.conditions(parts), lay: layout(parts), px: n => n / 40, motion });
+  const labels = drawEngine(c, { engine, L: parts, now: { ...engine.conditions(parts), ...condition }, lay: layout(parts), px: n => n / 40, motion });
   return { shapes, labels };
 }
 
@@ -87,4 +87,11 @@ test('injectors show all the time, and spray on the intake stroke only', () => {
   assert.ok(still > 0);
   assert.ok(added(450) > still);
   for (const crankDeg of [0, 180, 350, 550]) assert.equal(added(crankDeg), still, `at ${crankDeg}°`);
+});
+
+test('floating valves bounce after closing, and every level of springs looks different', () => {
+  const shapes = (levels, crankDeg, valveFloat) => JSON.stringify(picture(levels, crankDeg, { valveFloat }).shapes);
+  assert.notEqual(shapes({}, 400, 0.5), shapes({}, 400, 0));            // the exhaust valve has just closed
+  const levels = [0, 1, 2, 3].map(springs => shapes({ springs }, 400, 0));
+  assert.equal(new Set(levels).size, 4);
 });

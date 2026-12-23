@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
 const files = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'run.js', 'offers.js', 'income.js'];
-const NAMES = '{ UPGRADES, FAULTS, FAULT_MAX, FAULT_SHOWS_AT, createEngine, createRun, createIncome, memoryStore, shopOffers, freshLevels, faultLosses, totalLoss }';
+const NAMES = '{ UPGRADES, FAULTS, FAULT_MAX, FAULT_SHOWS_AT, createEngine, createRun, createIncome, memoryStore, shopOffers, freshLevels, faultLosses, totalLoss, stats, torqueAt }';
 const load = change => vm.runInNewContext(`${change(files.map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n'))}\n;(${NAMES})`);
 const real = load(source => source);
 // The rules are tested on a stand-in catalogue holding two made-up faults, each with a part, so tuning a real one can't break them:
@@ -113,4 +113,27 @@ test('feel never moves money through a fault: other idle hunting, same earnings'
   const earned = play(() => 0.1);
   assert.ok(earned > 100);
   assert.equal(earned, play(() => 0.9));
+});
+
+test('valve float comes from revs alone: none at stock or idle, more with every crank level, eased by springs', () => {
+  const { stats, freshLevels, faultLosses } = real;
+  const float = (levels, throttle = 1) => {
+    const parts = { ...freshLevels(), ...levels }, s = stats(parts), rpm = throttle ? s.redline : s.idle;
+    return faultLosses(parts, { rpm, top: rpm / s.redline, throttle, temp: 90 }).float;
+  };
+  assert.equal(float({ crank: 9 }), 0);
+  assert.equal(float({ crank: 25, cam: 20 }, 0), 0);
+  assert.ok(float({ crank: 10 }) > 0.01 && float({ fly: 15 }) > 0.01);
+  assert.ok(float({ crank: 15 }) > float({ crank: 10 }));
+  near(float({ crank: 40 }), FAULT_MAX, 'the limit');
+  near(float({ crank: 40, springs: 3 }), FAULT_MAX * 0.1, 'with every level of springs');
+});
+
+test('a higher redline still makes more power, whatever the valves do', () => {
+  const { stats, freshLevels, faultLosses, torqueAt, totalLoss } = real;
+  const power = crank => {
+    const parts = { ...freshLevels(), crank }, s = stats(parts);
+    return torqueAt(parts, s, 1, s.redline) * s.redline * (1 - totalLoss(faultLosses(parts, { rpm: s.redline, top: 1, throttle: 1, temp: 90 })));
+  };
+  for (let crank = 0; crank < 60; crank++) assert.ok(power(crank + 1) > power(crank), `level ${crank + 1}`);
 });

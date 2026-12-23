@@ -180,6 +180,7 @@ function createEngine(random) {
       boiling: clamp((temp - (hot - 3)) / 15, 0, 1),      // steam and bubbling, from just under the hot line
       knock: crankLeft > 0 ? 0 : clamp((temp - knockAt) / 20, 0, 1) * Math.min(1, parts.spark / 5 + 0.25 * parts.comp) * (0.3 + 0.7 * throttle),
       misfire: totalLoss(losses, fault => fault.misfires),   // the share of firings that make no power
+      valveFloat: (losses.float ?? 0) / FAULT_MAX,           // how far the valves lag the cam: 1 = as bad as it gets
       wastegate: parts.wg && parts.turbo ? clamp((boost - 0.75) / 0.25, 0, 1) : 0,   // how far open
       fanWork,                                            // 0 at its slowest turn, 1 flat out
       fanSpeed: fanOn ? 3 + 9 * fanWork : 0,              // radians per second: 0 when stopped, else 3 to 12

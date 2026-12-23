@@ -17,7 +17,10 @@ const FAULT_SHOWS_AT = 0.01;         // the loss at which the player is told, an
 //                       the RPM as a share of the redline. These are free of feel, so a fault never makes feel move money;
 //                       that is why the boost, which follows the RPM you see, is not among them.
 // The loss is steady and never random: 8% of firings missed is 8% less torque.
+const FLOAT_FROM = 5500, FLOAT_SPAN = 26000;   // rpm; 1% of the torque for every 260 rpm past it, so the limit is at 12000
 const FAULTS = [
+  // past FLOAT_FROM rpm the springs can't close the valves in time: only a crank or flywheel built to rev gets there
+  { id: 'float', name: 'float', notice: 'Valves are floating', strain: (parts, at) => (at.rpm - FLOAT_FROM) / FLOAT_SPAN },
 ];
 for (const fault of FAULTS) Object.freeze(fault);
 Object.freeze(FAULTS);

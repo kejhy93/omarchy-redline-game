@@ -316,7 +316,7 @@ function drawBlock({ c, strokeRect, line, fill, coolHot, coolCold, n, end }) {
 }
 
 // bore, head, valves, cams, spark, piston, rod and crank web of each one
-function drawCylinders({ c, px, strokeRect, circle, poly, label, L, fg, line, fill2, n, bw, phaseOf, clock, appear }) {
+function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, line, fill2, n, bw, phaseOf, clock, appear }) {
   const base = 0.22 - 0.01 * Math.min(L.cam, 6);      // a sport cam's base circle is smaller, so its lobe lifts more
   for (let i = 0; i < n; i++) {
     const x = i * S, a = appear[i];
@@ -343,13 +343,21 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, fg, line, fi
     strokeRect(x - S / 2 + 0.06, -5.9, S - 0.12, 1.3, fill2, line, 2);
     // valves: exhaust opens 180–360, intake 360–540
     const ov = valveOverlap(L) / 2;                                   // exhaust closes late, intake opens early
-    const lift = (start, len) => { const t = (((phase - start) % 720) + 720) % 720; return t < len ? Math.sin(t / len * Math.PI) * 0.32 : 0; };
+    const lift = (start, len) => { const t = (((phase - start) % 720) + 720) % 720; return t < len ? Math.sin(t / len * Math.PI) * 0.32 : bounce(t - len); };
+    // floating valves come off the cam: they bounce twice on their seats after closing, and redden
+    const bounce = late => late < 160 ? Math.abs(Math.sin(late / 80 * Math.PI)) * 0.24 * now.valveFloat * (1 - late / 160) : 0;
     const exLift = lift(180 - ov, 180 + 2 * ov), inLift = lift(360 - ov, 180 + 2 * ov);
     for (const [vx, lift, col] of [[x - bw * 0.27, inLift, P.cyan], [x + bw * 0.27, exLift, P.orange]]) {
-      c.strokeStyle = col; c.lineWidth = px(2.5); c.beginPath();
+      c.strokeStyle = mix(col, P.red, 0.8 * now.valveFloat); c.lineWidth = px(2.5); c.beginPath();
       c.moveTo(vx, -6.25 + lift); c.lineTo(vx, -4.62 + lift);
       c.moveTo(vx - 0.26, -4.6 + lift); c.lineTo(vx + 0.26, -4.6 + lift);
       c.stroke();
+      // stiffer springs: a coil round the stem, squeezed as the valve opens, with more turns at every level and a retainer on top
+      if (L.springs) {
+        const from = -6.14 + lift, turns = 3 + 2 * L.springs;
+        poly(Array.from({ length: turns + 1 }, (_, k) => [vx + (k % 2 ? 0.17 : -0.17), from + (-5.3 - from) * k / turns]), P.yellow, px(1.5));
+        poly([[vx - 0.2, from], [vx + 0.2, from]], L.springs >= 3 ? P.accent : fg, px(3));
+      }
       // cam lobe above the valve, turning at half crank speed
       const ca = (phase - (col === P.cyan ? 450 : 270)) * Math.PI / 360 + Math.PI / 2;   // lobe points at the valve mid-lift
       c.save(); c.translate(vx, -6.65); c.rotate(ca);
