@@ -6,7 +6,7 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 
 const read = f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8');
 const source = ['engine.js', 'upgrades.js', 'faults.js', 'sound-mix.js'].map(read).join('\n');
-const { UPGRADES, createEngine, createSoundMix, freshLevels } = vm.runInNewContext(`const ACTIONS = {};\n${source}\n;({ UPGRADES, createEngine, createSoundMix, freshLevels })`);
+const { UPGRADES, createEngine, createSoundMix, freshLevels, stats } = vm.runInNewContext(`const ACTIONS = {};\n${source}\n;({ UPGRADES, createEngine, createSoundMix, freshLevels, stats })`);
 
 const build = levels => ({ ...freshLevels(), ...levels });
 // an engine as the mix reads it, held in one shape: idling and warm unless told otherwise
@@ -26,6 +26,14 @@ test('exhaust parts open the sound up: louder, brighter, less muffled', () => {
   }
   assert.ok(voices({ cat: 1 }).crackle > voices({}).crackle);
   assert.deepEqual([1, 2, 3].map(hdr => voices({ hdr }).uneven), [1.5, 0.7, 0.25]);      // smoother with every header level
+});
+
+test('the engine gets louder all the way to the redline, whatever its size', () => {
+  for (const levels of [{}, { cyl: 4, crank: 12 }, { cyl: 8, crank: 15 }]) {
+    const { idle, redline } = stats(build(levels));
+    const levelsHeard = [0, 0.25, 0.5, 0.75, 1].map(f => voices(levels, { rpm: idle + (redline - idle) * f }).revLevel);
+    for (let i = 1; i < levelsHeard.length; i++) assert.ok(levelsHeard[i] > levelsHeard[i - 1]);
+  }
 });
 
 test('the supercharger whines by its type, and only when one is fitted', () => {

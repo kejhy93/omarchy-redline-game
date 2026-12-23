@@ -77,6 +77,8 @@ function createSoundMix(random) {
       bodyDb: parts.pipes ? 0 : 6 - 2 * parts.muf,
       scoopDb: parts.pipes ? 0 : -5 + 2 * parts.muf,
       pulseLevel: 1.4 * (1 + 0.15 * parts.muf + 0.3 * parts.pipes + 0.12 * parts.cat),
+      // the whole engine gets louder towards the redline: a soft idle, a loud top end
+      revLevel: cranking ? 1 : 0.7 + 0.6 * top,
       cut: fuelCut ? 1 : 0,
       crank: cranking ? 1 : 0,
       miss: Math.max(catchMiss, Math.min(1, 2 * now.misfire)),          // half of this is the share of firings that stay silent
