@@ -115,11 +115,60 @@ test('the cooling estimate helps, comes true once fitted, and leaves the parts a
   assert.ok(gain > 0 && Math.abs(was - engine.temp - gain) < 0.5, `promised ${gain}, got ${was - engine.temp}`);
 });
 
+test('conditions: a cold engine warms up, then boils and overheats around the hot line', () => {
+  const at = (temp, levels = {}) => { const parts = build(levels); return started(parts, { temp }).conditions(parts); };
+  assert.equal(at(20).cold, 1);
+  assert.equal(at(60).cold, 0);
+  assert.equal(at(102).boiling, 0);
+  assert.ok(at(104).boiling > 0 && !at(104).overheating);          // it steams just before the ECU cuts
+  assert.equal(at(106).overheating, true);
+  assert.equal(at(106, { race: 1 }).overheating, false);           // race fuel moves the hot line to 108
+  assert.equal(at(140).boiling, 1);
+});
+
+test('conditions: the fan needs fitting and a turning engine, and works harder when hot', () => {
+  const after = (levels, temp, seconds) => { const parts = build(levels), engine = started(parts, { temp }); run(engine, parts, seconds); return engine.conditions(parts); };
+  assert.equal(after({}, 100, 0.5).fanSpeed, 0);
+  assert.equal(after({ fan: 2 }, 100, 0).fanSpeed, 0);
+  const cold = after({ fan: 2 }, 20, 0.5), hot = after({ fan: 2 }, 100, 0.5);
+  assert.equal(cold.fanSpeed, 3);
+  assert.ok(hot.fanSpeed > cold.fanSpeed && hot.fanWork > 0);
+  assert.deepEqual([1, 5, 9].map(fan => after({ fan }, 20, 0).fanBlades), [4, 8, 8]);
+});
+
+test('conditions: the wastegate opens at high boost, and only with a turbo', () => {
+  const opening = levels => {
+    const parts = build({ cyl: 2, throttle: 1, crank: 6, wg: 1, ...COOLED, ...levels }), engine = started(parts);
+    assert.equal(engine.conditions(parts).wastegate, 0);
+    run(engine, parts, 20, { rev: true });
+    return engine.conditions(parts).wastegate;
+  };
+  assert.ok(opening({ turbo: 3 }) > 0);
+  assert.equal(opening({ sc: 3 }), 0);
+  assert.equal(opening({ turbo: 3, wg: 0 }), 0);
+});
+
+test('conditions: knock needs heat and timing, comes with load, and better fuel holds it back', () => {
+  const knock = (levels, input = {}) => {
+    const parts = build({ throttle: 1, ...levels }), engine = started(parts, { temp: 140 });
+    assert.equal(engine.conditions(parts).knock, 0);                // never while cranking
+    run(engine, parts, 1.5, input);
+    return engine.conditions(parts).knock;
+  };
+  assert.equal(knock({}), 0);
+  const idle = knock({ spark: 3 });
+  assert.ok(idle > 0);
+  assert.ok(knock({ spark: 3 }, { rev: true }) > idle);
+  assert.ok(knock({ spark: 3, race: 1 }) < idle);
+});
+
 test('starting again forgets the last run completely', () => {
   const parts = build({ throttle: 1, cyl: 2, turbo: 3, gbox: 2, crank: 6 });
   const used = started(parts), fresh = started(parts);
   run(used, parts, 17.3, { rev: true });
   used.start(parts); fresh.start(parts);
   for (const engine of [used, fresh]) run(engine, parts, 5, { rev: true });
-  assert.deepEqual({ ...used, start: 0, step: 0, coolingGain: 0 }, { ...fresh, start: 0, step: 0, coolingGain: 0 });
+  const readings = engine => Object.fromEntries(Object.entries(engine).filter(([, value]) => typeof value !== 'function'));
+  assert.deepEqual(readings(used), readings(fresh));
+  assert.deepEqual({ ...used.conditions(parts) }, { ...fresh.conditions(parts) });
 });

@@ -15,6 +15,10 @@ _Avoid_: Upgrade, item
 **Engine event**:
 Something that happens to the engine at one moment: it catches, shifts, vents boost or flutters.
 
+**Condition**:
+The shape the engine is in at a given moment, such as cold, boiling or knocking. What you see and what you hear both come from it.
+_Avoid_: State, status
+
 **Feel**:
 Engine behaviour that is seen and heard but never changes what the engine earns, such as idle hunting, the flare on starting, or bouncing off the limiter.
 

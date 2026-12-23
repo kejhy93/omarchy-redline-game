@@ -287,14 +287,14 @@ const hearEngine = event => _toPlay.add(event);
 const forgetEngineEvents = () => _toPlay.clear();   // a new engine must not play the old one's sounds
 
 let wgOpen = false;
-function updateAudio() {
-  const { rpm, temp, throttle, boost, cranking, fuelCut, catchMiss, gear: gearNo } = engine, L = run.parts;
+// `now`: engine.conditions()
+function updateAudio(now) {
+  const { rpm, throttle, boost, cranking, fuelCut, catchMiss, gear: gearNo } = engine, L = run.parts;
   const e = engineAudio(), played = _muted ? [] : [..._toPlay];
   _toPlay.clear();                      // muted or not loaded yet: the moment has passed, never play it late
   if (!e) return;
   const t = _audio.currentTime, k = 0.04;
   const r = Math.max(rpm, 1), cycleHz = r / 120;
-  const cold = THREE.MathUtils.clamp((60 - temp) / 40, 0, 1);
   // lifting off a high rev: the exhaust crackles on overrun
   const falling = rpm < lastRpm - 0.5;
   lastRpm = rpm;
@@ -318,13 +318,9 @@ function updateAudio() {
   e.cutP.setValueAtTime(fuelCut ? 1 : 0, t);
   e.crankP.setValueAtTime(cranking ? 1 : 0, t);
   e.missP.setTargetAtTime(catchMiss, t, 0.05);
-  // knock: hot coolant, lots of spark advance and load
-  // knock: hot coolant, lots of spark advance or compression, and load; better fuel pushes it back
-  const knockAt = 95 - 4 * L.comp + 5 * L.race;
-  const knock = cranking ? 0 : THREE.MathUtils.clamp((temp - knockAt) / 20, 0, 1) * Math.min(1, L.spark / 5 + 0.25 * L.comp) * (0.3 + 0.7 * throttle);
-  e.knockP.setTargetAtTime(knock, t, 0.1);
+  e.knockP.setTargetAtTime(now.knock, t, 0.1);
   // valve tick: crisper with a sport cam, louder cold (oil not at the lifters yet), lost in the exhaust at high RPM
-  const tick = (0.3 + 0.14 * Math.min(L.cam, 5)) * THREE.MathUtils.clamp(1 - (r - 1000) / 4500, 0.15, 1) * (1 + 0.8 * cold);
+  const tick = (0.3 + 0.14 * Math.min(L.cam, 5)) * THREE.MathUtils.clamp(1 - (r - 1000) / 4500, 0.15, 1) * (1 + 0.8 * now.cold);
   e.tickP.setTargetAtTime(tick, t, 0.2);
   e.tickToneP.setTargetAtTime(L.overlap / 4, t, 0.3);
   e.tickCrispP.setTargetAtTime(Math.min(L.cam, 5) / 5, t, 0.3);
@@ -352,7 +348,7 @@ function updateAudio() {
   e.scw.g.gain.setTargetAtTime(type === 2 ? scLevel * 0.5 : scLevel, t, k);
   e.scw2.g.gain.setTargetAtTime(scLevel * (type === 0 ? 0.4 : 0.25), t, k);
   // wastegate: past ~75% boost it cracks open and hisses, flickering like a screamer pipe
-  const wg = L.wg && L.turbo ? THREE.MathUtils.clamp((boost - 0.75) / 0.25, 0, 1) * (0.5 + 0.17 * L.wg) : 0;
+  const wg = now.wastegate * (0.5 + 0.17 * L.wg);
   e.wgHiss.g.gain.setTargetAtTime(wg * 0.05 * (0.6 + 0.4 * Math.random()), t, 0.02);
   // and a loud burst the moment it cracks open
   if (wg > 0 && !wgOpen && !_muted) playWastegate(e, 0.5 + 0.17 * L.wg);
@@ -367,14 +363,13 @@ function updateAudio() {
   if (played.includes('blowoff')) playBlowoff(e, Math.min(1, boost / 0.55));
   if (played.includes('flutter')) playFlutter(e, Math.min(1, boost / 0.5));
   // fan: only audible once it's working hard, an early hint that it's getting hot
-  const fanRate = L.fan && rpm > 30 ? 3 + 9 * THREE.MathUtils.clamp((temp - 50) / 60, 0, 1) : 0;
-  const work = L.fan ? THREE.MathUtils.clamp((fanRate - 3) / 9, 0, 1) : 0, blades = 3 + Math.min(L.fan, 5);
+  const { fanWork: work, fanSpeed, fanBlades: blades } = now;
   e.fan.f.frequency.setTargetAtTime(300 + 900 * work + 60 * blades, t, 0.3);
   e.fan.g.gain.setTargetAtTime(0.06 * work, t, 0.3);
-  e.fanTone.o.frequency.setTargetAtTime(blades * fanRate * 9, t, 0.3);
+  e.fanTone.o.frequency.setTargetAtTime(blades * fanSpeed * 9, t, 0.3);
   e.fanTone.g.gain.setTargetAtTime(0.012 * work * (5 / blades), t, 0.3);
   // boil: swells with the steam, with random bubbling bursts as it gets hotter
-  const b = THREE.MathUtils.clamp((temp - (hotLine(L) - 3)) / 15, 0, 1);
+  const b = now.boiling;
   const bubble = Math.random() < 0.12 * b ? 2.5 : 0.6 + 0.6 * Math.random();
   e.boil.g.gain.setTargetAtTime(b * (0.025 + 0.04 * b) * bubble, t, 0.03);
   // gear whine at the flywheel's 40 teeth; heavier crank levels sit a little lower; it stands out on overrun
@@ -400,7 +395,7 @@ function updateAudio() {
   // starter motor whirring while it cranks
   e.starter.o.frequency.setTargetAtTime(90 + r * 0.5, t, 0.02);
   e.starter.g.gain.setTargetAtTime(cranking ? 0.09 : 0, t, cranking ? 0.02 : 0.06);
-  const running = state === 'playing' && (rpm > 30 || cranking);
+  const running = state === 'playing' && (now.turning || cranking);
   const level = _muted || !running ? 0 : volume * rumble * 0.45 * (cranking ? 1 : Math.min(1, rpm / 400));
   e.master.gain.setTargetAtTime(level, t, state === 'paused' ? 0.05 : 0.15);
 }
