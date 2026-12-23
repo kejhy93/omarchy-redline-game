@@ -17,6 +17,9 @@ function buy(index) {
     appear[L.cyl - 1] = 0;
     toast(`Cylinder ${L.cyl} bolted on · redline -6%, per-piston parts cost more`);
     [330, 415, 494, 660].forEach((f, i) => setTimeout(() => sound(f, 0.3, 'triangle', f, 0.07), i * 70));
+  } else if (u.excludes && L[u.id] === 1) {
+    toast(`${u.name} fitted · no ${UPGRADES.find(x => x.id === u.excludes).name.toLowerCase()} this run`);
+    sound(520, 0.15, 'triangle', 780, 0.07);
   } else if (u.id === 'throttle') {
     toast('Throttle fitted: hold REV or Space to rev');
     sound(440, 0.2, 'triangle', 880, 0.08);
@@ -65,9 +68,11 @@ function refreshShop() {
     const unlocked = isUnlocked(u), maxed = isMaxed(u), cost = costOf(u);
     const lvl = u.id === 'cyl' || u.max === 1 ? '' : u.max ? `Lv ${L[u.id]}/${u.max}` : `Lv ${L[u.id]}`;
     n.innerHTML = `${u.name}<b>${lvl}</b>`;
-    _setText(c, !unlocked ? 'locked' : maxed ? (u.max === 1 ? 'fitted' : 'max') : '$' + fmt(cost));
+    _setText(c, excludedBy(u) ? 'excluded' : !unlocked ? 'locked' : maxed ? (u.max === 1 ? 'fitted' : 'max') : '$' + fmt(cost));
     const gain = u.cool && unlocked && !maxed && u.id !== 'ecu' ? coolingGain(u.id) : 0;
-    _setText(d, !unlocked ? `Needs ${u.needs}`
+    const ex = excludedBy(u);
+    _setText(d, ex ? `Can't fit with the ${ex.name.toLowerCase()}`
+      : !unlocked ? `Needs ${u.needs}`
       : gain >= 0.05 ? `${u.desc} · next: -${gain < 10 ? gain.toFixed(1) : Math.round(gain)} °C`
       : u.now && (L[u.id] || u.id === 'cyl' || u.id === 'cam') ? `${u.desc} · ${u.now(s)}` : u.desc);
     row.classList.toggle('locked', !unlocked);

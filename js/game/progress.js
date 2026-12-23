@@ -22,7 +22,7 @@ function reset() {
 // cold start: the starter cranks for a moment (longer with more cylinders), then it catches and flares
 function startEngine(scale) {
   crankLeft = (0.8 + 0.08 * L.cyl) * scale; crankT = 0; econRpm = 0; flare = 0; catchMiss = 0;
-  fuelCut = false; boost = 0; blowoff = 0; hunt = 0; huntGoal = 0;
+  fuelCut = false; boost = 0; blowoff = 0; flutter = 0; hunt = 0; huntGoal = 0;
 }
 
 function persist() {

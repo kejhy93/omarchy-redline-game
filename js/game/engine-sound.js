@@ -6,14 +6,17 @@
 // out of the pulses themselves. Every firing also gets random jitter (rougher at idle with a big cam)
 // and the odd misfire. The pulse train then goes through an exhaust-pipe comb resonance and muffler EQ.
 // A second output carries the mechanical clicks (valve ticks, knock) dry, since they come from the block.
-// Around it: starter, intake, turbo and blow-off, fan, boil, gear whine; panned like the drawing
+// Bolt-ons shape it: headers set the firing-offset rumble, muffler and straight pipes open up the body, a cat
+// delete crackles more; intake parts roar, velocity stacks add a resonance near the redline.
+// Around it: starter, intake, turbo and blow-off (or surge flutter), supercharger whine, wastegate hiss, fan, boil, gear whine; panned like the drawing
 // (exhaust and turbo right, intake and cooling left) and sent through a short garage reflection.
 const ENGINE_WORKLET = `
 class EnginePulses extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     const k = (name, max = 1) => ({ name, defaultValue: 0, minValue: 0, maxValue: max, automationRate: 'k-rate' });
     return [k('rpm', 20000), { ...k('cyl', 8), defaultValue: 1 }, k('throttle'), k('lumpy'), k('pop'),
-      k('cut'), k('crank'), k('miss'), k('knock'), k('tick'), k('tickTone'), k('tickCrisp')];
+      k('cut'), k('crank'), k('miss'), k('knock'), k('tick'), k('tickTone'), k('tickCrisp'),
+      { ...k('uneven', 3), defaultValue: 1 }, { ...k('crackle', 4), defaultValue: 1 }];
   }
   constructor() {
     super();
@@ -53,7 +56,7 @@ class EnginePulses extends AudioWorkletProcessor {
     amp /= Math.sqrt(1 + firingHz / 70);
     if (this.rand() < 0.035 * lumpy * idle) amp *= 0.15;              // misfire on a lumpy idle
     // overrun crackle, and the bang when fuel comes back after a limiter cut
-    const popping = (pop > 0 && this.rand() < pop * 0.1) || (this.wasCut && this.rand() < 0.6);
+    const popping = (pop > 0 && this.rand() < pop * 0.1 * k.crackle) || (this.wasCut && this.rand() < 0.6);
     this.wasCut = false;
     this.pulse({
       age: 0, amp, side,
@@ -68,9 +71,9 @@ class EnginePulses extends AudioWorkletProcessor {
         decay: 0.004, noise: 0.04 * k.knock, noiseDecay: 0.0008, hz2: 1.53 });
     }
   }
-  scheduleNext(cyl, rpm, lumpy) {
+  scheduleNext(cyl, rpm, lumpy, uneven) {
     const idle = Math.max(0, Math.min(1, 1 - (rpm - 600) / 2200));
-    const offset = 0.04 * Math.sin(this.slot * 2.3 + 1);              // uneven firing spacing
+    const offset = 0.04 * uneven * Math.sin(this.slot * 2.3 + 1);     // uneven firing spacing, set by the headers
     const jitter = (this.rand() - 0.5) * (0.04 + 0.22 * lumpy * idle);
     this.nextAt = (this.slot + 0.5 + offset + jitter) / cyl;
   }
@@ -78,15 +81,16 @@ class EnginePulses extends AudioWorkletProcessor {
     const outL = outputs[0][0], outR = outputs[0][1] ?? outL, mech = outputs[1][0];
     const rpm = params.rpm[0], cyl = Math.round(params.cyl[0]), thr = params.throttle[0];
     const lumpy = params.lumpy[0], pop = params.pop[0];
-    const k = { cut: params.cut[0], crank: params.crank[0], miss: params.miss[0], knock: params.knock[0], tick: params.tick[0], tickTone: params.tickTone[0], tickCrisp: params.tickCrisp[0] };
+    const k = { cut: params.cut[0], crank: params.crank[0], miss: params.miss[0], knock: params.knock[0], tick: params.tick[0], tickTone: params.tickTone[0], tickCrisp: params.tickCrisp[0], crackle: params.crackle[0] };
+    const uneven = params.uneven[0];
     const dt = 1 / sampleRate, step = rpm / 120 * dt;
     for (let i = 0; i < outL.length; i++) {
       this.phase += step;
-      if (this.phase >= 1) { this.phase -= 1; this.slot = 0; this.scheduleNext(cyl, rpm, lumpy); }
+      if (this.phase >= 1) { this.phase -= 1; this.slot = 0; this.scheduleNext(cyl, rpm, lumpy, uneven); }
       if (rpm > 20 && this.slot < cyl && this.phase >= this.nextAt) {
         this.fire(rpm, cyl, thr, lumpy, pop, k);
         this.slot++;
-        if (this.slot < cyl) this.scheduleNext(cyl, rpm, lumpy);
+        if (this.slot < cyl) this.scheduleNext(cyl, rpm, lumpy, uneven);
       }
       let l = 0, r = 0;
       for (let j = 0; j < this.p.length; j++) {
@@ -190,8 +194,12 @@ function buildEngine(a) {
     o.connect(g).connect(out); o.start();
     return { o, g };
   };
-  // intake roar: band-passed noise, louder with throttle
+  // intake roar: band-passed noise, louder with throttle; velocity stacks add a narrow resonance near the redline
   const intake = noiseThrough('bandpass', 500, 1.2, intakePan, 0);
+  const stackRes = noiseThrough('bandpass', 900, 7, intakePan, 0.3);
+  // supercharger: a gear-driven whine locked to RPM, with a harmonic; wastegate: a breathy hiss when it opens
+  const scw = tone('triangle', intakePan), scw2 = tone('sine', intakePan);
+  const wgHiss = noiseThrough('bandpass', 2600, 1.4, turboPan, 0.8);
   // turbo whistle: a fundamental and a quieter, slightly sharp partial so it isn't a test tone
   const tw = tone('sine', turboPan), tw2 = tone('triangle', turboPan);
   // cooling fan: a broadband whir and a faint blade-pass tone; boiling coolant: a fizzy high hiss
@@ -204,9 +212,10 @@ function buildEngine(a) {
   starterF.connect(mechPan);
   const starter = tone('sawtooth', starterF);
   const p = name => pulses.parameters.get(name);
-  return { a, buf, master, lp, pipe, turboPan, intake, tw, tw2, fan, fanTone, boil, gear, gear2, gearN, starter,
+  return { a, buf, master, lp, pipe, body, scoop, pulseGain, turboPan, intake, stackRes, scw, scw2, wgHiss, tw, tw2, fan, fanTone, boil, gear, gear2, gearN, starter,
     rpmP: p('rpm'), cylP: p('cyl'), thrP: p('throttle'), lumpyP: p('lumpy'), popP: p('pop'),
-    cutP: p('cut'), crankP: p('crank'), missP: p('miss'), knockP: p('knock'), tickP: p('tick'), tickToneP: p('tickTone'), tickCrispP: p('tickCrisp') };
+    cutP: p('cut'), crankP: p('crank'), missP: p('miss'), knockP: p('knock'), tickP: p('tick'), tickToneP: p('tickTone'), tickCrispP: p('tickCrisp'),
+    unevenP: p('uneven'), crackleP: p('crackle') };
 }
 
 // the blow-off valve venting: a short burst of filtered noise, louder the more boost it dumps
@@ -222,6 +231,21 @@ function playBlowoff(e, strength) {
   ns.start(t, Math.random()); ns.stop(t + 0.55);
 }
 
+// compressor surge without a blow-off valve: the boost stutters back out through the turbo, "stu-tu-tu"
+function playFlutter(e, strength) {
+  const a = e.a, t = a.currentTime;
+  const ns = a.createBufferSource(); ns.buffer = e.buf;
+  const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.6; bp.frequency.value = 1700;
+  const g = a.createGain(); g.gain.setValueAtTime(0.0001, t);
+  for (let i = 0; i < 9; i++) {
+    const at = t + i * 0.052, peak = 0.13 * strength * Math.pow(0.78, i);
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(peak, at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.045);
+  }
+  ns.connect(bp).connect(g).connect(e.turboPan);
+  ns.start(t, Math.random()); ns.stop(t + 0.55);
+}
+
+let lastFlutter = 0;
 function updateAudio() {
   const e = engineAudio();
   if (!e) return;
@@ -237,11 +261,20 @@ function updateAudio() {
   e.thrP.setTargetAtTime(throttle, t, k);
   e.lumpyP.setTargetAtTime(Math.min(1, L.cam * 0.2), t, 0.2);
   e.popP.setTargetAtTime(pop, t, 0.05);
+  // headers: a cast manifold or 4-1 rumbles unevenly, tri-Y smooths it, equal-length is an even scream
+  e.unevenP.setTargetAtTime([1, 1.5, 0.7, 0.25][L.hdr], t, 0.3);
+  e.crackleP.setTargetAtTime(1 + 0.9 * L.cat + 0.6 * L.pipes, t, 0.3);
+  // muffler and straight pipes: less boom and scoop, louder and rawer (louder simply means louder)
+  e.body.gain.setTargetAtTime(6 - 2 * L.muf - 2.5 * L.pipes, t, 0.3);
+  e.scoop.gain.setTargetAtTime(-5 + 2 * L.muf + 3 * L.pipes, t, 0.3);
+  e.pulseGain.gain.setTargetAtTime(1.4 * (1 + 0.15 * L.muf + 0.3 * L.pipes), t, 0.3);
   e.cutP.setValueAtTime(fuelCut ? 1 : 0, t);
   e.crankP.setValueAtTime(cranking ? 1 : 0, t);
   e.missP.setTargetAtTime(catchMiss, t, 0.05);
   // knock: hot coolant, lots of spark advance and load
-  const knock = cranking ? 0 : THREE.MathUtils.clamp((temp - 95) / 20, 0, 1) * (L.spark / 5) * (0.3 + 0.7 * throttle);
+  // knock: hot coolant, lots of spark advance or compression, and load; better fuel pushes it back
+  const knockAt = 95 - 4 * L.comp + 5 * L.race;
+  const knock = cranking ? 0 : THREE.MathUtils.clamp((temp - knockAt) / 20, 0, 1) * Math.min(1, L.spark / 5 + 0.25 * L.comp) * (0.3 + 0.7 * throttle);
   e.knockP.setTargetAtTime(knock, t, 0.1);
   // valve tick: crisper with a sport cam, louder cold (oil not at the lifters yet), lost in the exhaust at high RPM
   const tick = (0.3 + 0.14 * Math.min(L.cam, 5)) * THREE.MathUtils.clamp(1 - (r - 1000) / 4500, 0.15, 1) * (1 + 0.8 * cold);
@@ -250,9 +283,26 @@ function updateAudio() {
   e.tickCrispP.setTargetAtTime(Math.min(L.cam, 5) / 5, t, 0.3);
   // longer crank, longer headers: more cylinders lower the pipe note a touch
   e.pipe.delayTime.setTargetAtTime(0.0042 + 0.0002 * L.cyl, t, 0.3);
-  e.lp.frequency.setTargetAtTime(500 + cycleHz * L.cyl * 6 + throttle * 2200, t, k);
+  e.lp.frequency.setTargetAtTime(500 + cycleHz * L.cyl * 6 + throttle * 2200 + 500 * L.muf + 1100 * L.pipes + 300 * L.cat, t, k);
+  // intake: a cold air intake roars more, individual throttle bodies honk (narrower, louder)
+  const roar = (1 + 0.25 * L.cai) * (L.itb ? 1.6 : 1);
   e.intake.f.frequency.setTargetAtTime(500 + r * 0.35, t, k);
-  e.intake.g.gain.setTargetAtTime(cranking ? 0.01 : 0.015 + throttle * 0.08, t, k);
+  e.intake.f.Q.setTargetAtTime(L.itb ? 2.4 : 1.2, t, 0.3);
+  e.intake.g.gain.setTargetAtTime(cranking ? 0.01 : (0.015 + throttle * 0.08) * roar, t, k);
+  const s = stats(), top = THREE.MathUtils.clamp(r / s.redline, 0, 1);
+  e.stackRes.f.frequency.setTargetAtTime(cycleHz * L.cyl * 2.5, t, k);
+  e.stackRes.g.gain.setTargetAtTime(cranking ? 0 : 0.05 * L.stack / 3 * top ** 2 * (0.3 + 0.7 * throttle), t, k);
+  // supercharger whine: roots is low and lobey, twin-screw higher and purer, centrifugal climbs like a turbo with no lag
+  const type = L.sc ? SC_TYPES.indexOf(scType(L.sc)) : -1;
+  const scHz = type === 2 ? 1200 + top * top * 6500 : r / 60 * (type === 1 ? 14 : 8);
+  e.scw.o.frequency.setTargetAtTime(scHz, t, k);
+  e.scw2.o.frequency.setTargetAtTime(scHz * (type === 0 ? 1.5 : 2), t, k);
+  const scLevel = L.sc && !cranking ? (0.012 + 0.03 * boost) * Math.min(1, 0.6 + 0.05 * L.sc) * Math.min(1, r / 1000) : 0;
+  e.scw.g.gain.setTargetAtTime(type === 2 ? scLevel * 0.5 : scLevel, t, k);
+  e.scw2.g.gain.setTargetAtTime(scLevel * (type === 0 ? 0.4 : 0.25), t, k);
+  // wastegate: past ~75% boost it cracks open and hisses, flickering like a screamer pipe
+  const wg = L.wg && L.turbo ? THREE.MathUtils.clamp((boost - 0.75) / 0.25, 0, 1) * (0.5 + 0.17 * L.wg) : 0;
+  e.wgHiss.g.gain.setTargetAtTime(wg * 0.05 * (0.6 + 0.4 * Math.random()), t, 0.02);
   // turbo: follows boost, not RPM, so it lags in and winds down after a lift
   const tb = L.turbo ? boost : 0;
   e.tw.o.frequency.setTargetAtTime(900 + tb * 5200, t, k);
@@ -264,6 +314,10 @@ function updateAudio() {
     if (blowoff > lastBlowoff && !_muted) playBlowoff(e, Math.min(1, boost / 0.55));
     lastBlowoff = blowoff;
   }
+  if (flutter !== lastFlutter) {
+    if (flutter > lastFlutter && !_muted) playFlutter(e, Math.min(1, boost / 0.5));
+    lastFlutter = flutter;
+  }
   // fan: only audible once it's working hard, an early hint that it's getting hot
   const fanRate = L.fan && rpm > 30 ? 3 + 9 * THREE.MathUtils.clamp((temp - 50) / 60, 0, 1) : 0;
   const work = L.fan ? THREE.MathUtils.clamp((fanRate - 3) / 9, 0, 1) : 0, blades = 3 + Math.min(L.fan, 5);
@@ -272,7 +326,7 @@ function updateAudio() {
   e.fanTone.o.frequency.setTargetAtTime(blades * fanRate * 9, t, 0.3);
   e.fanTone.g.gain.setTargetAtTime(0.012 * work * (5 / blades), t, 0.3);
   // boil: swells with the steam, with random bubbling bursts as it gets hotter
-  const b = THREE.MathUtils.clamp((temp - (DERATE_AT - 3)) / 15, 0, 1);
+  const b = THREE.MathUtils.clamp((temp - (hotLine() - 3)) / 15, 0, 1);
   const bubble = Math.random() < 0.12 * b ? 2.5 : 0.6 + 0.6 * Math.random();
   e.boil.g.gain.setTargetAtTime(b * (0.025 + 0.04 * b) * bubble, t, 0.03);
   // gear whine at the flywheel's 40 teeth; heavier crank levels sit a little lower; it stands out on overrun

@@ -25,7 +25,7 @@ function draw(dt) {
     }
     for (const p of puffs) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.98; }
     puffs = puffs.filter(p => p.life < p.max);
-    if (temp > DERATE_AT - 3 && steam.length < 30 && Math.random() < dt * Math.min(12, (temp - DERATE_AT + 6) * 0.8)) {
+    if (temp > hotLine() - 3 && steam.length < 30 && Math.random() < dt * Math.min(12, (temp - hotLine() + 6) * 0.8)) {
       steam.push({ x: (Math.random() - 0.5) * 1.4, y: 0, vx: (Math.random() - 0.5) * 0.6, vy: -1 - Math.random(), life: 0, max: 1.4 + Math.random() });
     }
     for (const p of steam) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; }
@@ -41,9 +41,9 @@ function draw(dt) {
   const rev = $('rev');
   rev.classList.toggle('locked', !L.throttle);
   rev.classList.toggle('held', revButton);
-  rev.classList.toggle('hot', temp > DERATE_AT);
+  rev.classList.toggle('hot', temp > hotLine());
   rev.style.setProperty('--t', throttle.toFixed(3));
-  _setText($('rev-sub'), !L.throttle ? 'locked' : temp > DERATE_AT ? 'too hot' : revButton || throttle > 0.05 ? `${Math.round(rpm)}` : 'hold');
+  _setText($('rev-sub'), !L.throttle ? 'locked' : temp > hotLine() ? 'too hot' : revButton || throttle > 0.05 ? `${Math.round(rpm)}` : 'hold');
   shopTimer -= dt;
   if (shopTimer <= 0) { shopTimer = 0.12; refreshShop(); }
 }
