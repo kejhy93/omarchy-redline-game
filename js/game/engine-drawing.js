@@ -258,7 +258,7 @@ function render2D(dt, now) {
     const pinX = x + R * Math.sin(th), pinY = -R * Math.cos(th);
     const e = L.pin ? 0.16 : 0;                                   // desaxé: wrist pin off the bore's centre line
     const pistonY = -(R * Math.cos(th) + Math.sqrt(ROD * ROD - (R * Math.sin(th) - e) ** 2));
-    const adv = 5 * L.spark, sinceSpark = (phase + adv) % 720;   // spark fires adv° before TDC
+    const adv = sparkAdvance(L), sinceSpark = (phase + adv) % 720;   // spark fires adv° before TDC
     const top = pistonY - 0.55;
     // bore
     strokeRect(x - bw / 2, -4.5, bw, 3.25, P.background, line, 1.5);
@@ -274,7 +274,7 @@ function render2D(dt, now) {
     // head
     strokeRect(x - S / 2 + 0.06, -5.9, S - 0.12, 1.3, fill2, line, 2);
     // valves: exhaust opens 180–360, intake 360–540
-    const ov = 10 * L.overlap;                                    // exhaust closes late, intake opens early
+    const ov = valveOverlap(L) / 2;                                   // exhaust closes late, intake opens early
     const lift = (start, len) => { const t = (((phase - start) % 720) + 720) % 720; return t < len ? Math.sin(t / len * Math.PI) * 0.32 : 0; };
     const exLift = lift(180 - ov, 180 + 2 * ov), inLift = lift(360 - ov, 180 + 2 * ov);
     for (const [vx, lift, col] of [[x - bw * 0.27, inLift, P.cyan], [x + bw * 0.27, exLift, P.orange]]) {
@@ -332,7 +332,7 @@ function render2D(dt, now) {
   c.beginPath();
   for (let x = -S / 2 + 0.45; x <= end + S / 2 - 0.45; x += 0.1) c.lineTo(x, 1.9 + Math.sin(x * 3 + clock * 4) * 0.04 * Math.min(1, rpm / 800));
   c.strokeStyle = rgba(P.yellow, 0.7); c.lineWidth = px(1.5); c.stroke();
-  if (L.comp) label(`COMPRESSION ${(9.5 + L.comp).toFixed(1)}:1`, end / 2, 2.15, P.muted, 9);
+  if (L.comp) label(`COMPRESSION ${compressionRatio(L)}`, end / 2, 2.15, P.muted, 9);
   // crankshaft main line through to the flywheel
   poly([[-S / 2 - 0.25, 0], [xF, 0]], mix(fg, P.background, 0.2), 0.18);
 

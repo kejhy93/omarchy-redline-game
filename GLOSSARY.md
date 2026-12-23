@@ -12,6 +12,9 @@ _Avoid_: Motor, simulation (that is the whole game stepping)
 Something the player buys and fits to the engine, at a level. The fitted parts decide what the engine can do.
 _Avoid_: Upgrade, item
 
+**Effect**:
+What one level of a part changes, as a number the player is told: +6% torque, -4% heat.
+
 **Engine event**:
 Something that happens to the engine at one moment: it catches, shifts, vents boost or flutters.
 

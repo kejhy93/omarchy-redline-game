@@ -3,43 +3,45 @@
 // ---- the engine: RPM, gears, boost, coolant and power ------------------------------------------
 // The physics alone: no money, keys, sound, drawing or saving. createEngine() keeps its state to itself; the game
 // drives it with start() and step(), and everything else only reads the values it returns (rpm, temp, power…).
-// `parts` is always the levels of the fitted parts, keyed by part id. Loads and runs without a browser: see
+// `parts` is always the levels of the fitted parts, keyed by part id. Uses the parts catalogue (upgrades.js). Loads and runs without a browser: see
 // tests/engine.test.js.
 
 const AMBIENT = 20;                  // °C of the air, and of a cold engine
 const DERATE_AT = 105;               // °C where the ECU starts pulling power
 // the coolant temperature where the ECU starts pulling power: better fuel takes more heat before it knocks
-const hotLine = parts => DERATE_AT + 3 * (parts.race || 0);
+const hotLine = parts => DERATE_AT + EFFECTS.race.hotLine * parts.race;
 // gearbox: overall ratio per gear (1st = 1). An upshift drops the RPM by the step to the next ratio.
 const GEAR_RATIOS = [0, 1, 0.68, 0.5, 0.4, 0.33, 0.28];
 const gearCount = parts => parts.gbox ? 2 + parts.gbox : 0;
 
+// what the engine can do with these parts fitted. What each part adds is in its `effects` in the catalogue (upgrades.js);
+// here is the bare engine, and how the parts that depend on each other combine.
 function stats(parts) {
-  // a longer crank flexes more: each extra cylinder costs 6% of the redline, forged crank (or light flywheel) levels win it back
-  const redlineRaw = 1800 + 400 * parts.crank + 350 * parts.fly, crankLoss = 1 - 0.06 * (parts.cyl - 1);
+  const { cyl, crank, fly, turbo, sc, wg, ic } = EFFECTS, extraCylinders = parts.cyl - 1;
+  // a longer crank flexes more: each extra cylinder costs redline, forged crank (or light flywheel) levels win it back
+  const redlineRaw = 1800 + crank.redline * parts.crank + fly.redline * parts.fly, crankLoss = 1 + cyl.redlineLoss * extraCylinders;
   const redline = Math.round(redlineRaw * crankLoss / 10) * 10;
-  const idleRaw = 800 * (1 + 0.1 * parts.cam);
+  const idleRaw = 800 * multiplier('idle', parts);
   // boost heat: the turbo (hotter with a wastegate) or the supercharger, cooled by the intercooler
-  const turboHeat = (0.25 * parts.turbo * (1 + 0.1 * parts.wg) + 0.3 * parts.sc) * (1 - 0.2 * parts.ic);
+  const turboHeat = (turbo.boostHeat * parts.turbo * (1 + wg.turboHeat * parts.wg) + sc.boostHeat * parts.sc) * (1 + ic.intercooling * parts.ic);
+  // a wastegate makes every turbo level pull harder
+  const boosted = { ...parts, turbo: parts.turbo * (1 + wg.turboTorque * parts.wg) };
   return {
-    tqCyl: 12 * (1 + 0.25 * parts.bore) * (1 + 0.3 * parts.inj) * (1 + 0.6 * parts.turbo * (1 + 0.15 * parts.wg)) * (1 + 0.45 * parts.sc)
-      * (1 + 0.06 * parts.spark) * (1 + 0.06 * parts.overlap) * (1 + 0.05 * parts.pin) * (1 + 0.08 * parts.comp)
-      * (1 + 0.04 * parts.cai) * (1 + 0.15 * parts.itb)
-      * (1 + 0.06 * parts.hdr) * (1 + 0.05 * parts.muf) * (1 + 0.08 * parts.pipes) * (1 + 0.06 * parts.cat) * (1 + 0.04 * parts.mounts),
+    tqCyl: 12 * multiplier('torque', boosted),
     redline, redlineRaw, crankLoss, idleRaw, idle: Math.min(redline, idleRaw),
     // a forged crank adds flywheel mass, a light flywheel takes it away: how slowly the RPM answers
-    inertia: (1 + parts.crank * 0.04 + (parts.cyl - 1) * 0.05) / (1 + 0.15 * parts.fly),
-    // four cooling factors grow level by level against four power factors (bore, injectors, turbo, crank RPM)
-    K: 0.016 * (1 + 0.35 * parts.rad) * (1 + 0.3 * parts.fan) * (1 + 0.3 * parts.pump) * (1 + 0.3 * parts.oil) * (1 + 0.5 * (parts.cyl - 1)),
+    inertia: (1 + parts.crank * 0.04 + extraCylinders * 0.05) / (1 + 0.15 * parts.fly),
+    // kW shed per °C. Four cooling factors grow level by level against four power factors (bore, injectors, turbo, crank RPM)
+    K: 0.016 * multiplier('cooling', parts) * (1 + 0.5 * extraCylinders),
     turboHeat,
-    heatRatio: (1 + turboHeat) * (1 - 0.04 * parts.spark) * (1 - 0.08 * parts.pin) * (1 + 0.06 * parts.comp) * (1 - 0.05 * parts.cai) * (1 + 0.05 * parts.cat),
+    heatRatio: (1 + turboHeat) * multiplier('heat', parts),
     // past the hot line the ECU cuts RPM over cutSpan °C down to cutFloor; a smarter map cuts later and less
     hot: hotLine(parts), cutSpan: 25 + 10 * parts.ecu, cutFloor: 0.08 + 0.1 * parts.ecu,
   };
 }
 // torque at the crank: the pedal adds load; velocity stacks only pull near the redline; a light flywheel idles rough
 function torqueAt(parts, s, thr, r) {
-  return s.tqCyl * parts.cyl * (1 + 0.3 * thr) * (1 + 0.06 * parts.stack * Math.min(1, r / s.redline)) * (1 - (parts.fly ? 0.03 : 0) * (1 - thr));
+  return s.tqCyl * parts.cyl * (1 + 0.3 * thr) * (1 + EFFECTS.stack.redlineTorque * parts.stack * Math.min(1, r / s.redline)) * (1 - (parts.fly ? 0.03 : 0) * (1 - thr));
 }
 // the ECU's RPM share at a coolant temperature: full up to the hot line, then down to cutFloor over cutSpan °C
 const derateAt = (s, t) => Math.min(1, Math.max(s.cutFloor, 1 - (t - s.hot) / s.cutSpan));
