@@ -177,7 +177,7 @@ function createEngine(random) {
       cold: coldness(),                                   // 1 = stone cold, 0 = warmed up
       overheating: temp > hot,                            // past the hot line, so the ECU is cutting
       boiling: clamp((temp - (hot - 3)) / 15, 0, 1),      // steam and bubbling, from just under the hot line
-      knock: crankLeft > 0 ? 0 : Math.min(1, knocking(parts, { temp, throttle }) * faultLeft('knock', parts)),   // it costs torque too: see faults.js
+      knock: crankLeft > 0 ? 0 : Math.min(1, knocking(parts, { temp, throttle })) * faultLeft('knock', parts),   // it costs torque too: see faults.js
       misfire: totalLoss(losses, fault => fault.misfires),   // the share of firings that make no power
       wastegate: parts.wg && parts.turbo ? clamp((boost - 0.75) / 0.25, 0, 1) : 0,   // how far open
       fanWork,                                            // 0 at its slowest turn, 1 flat out

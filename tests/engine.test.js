@@ -180,7 +180,7 @@ test('knock costs torque once it is loud, and a light ping costs nothing', () =>
     run(engine, parts, seconds, { rev: true });
     return [engine.conditions(parts).knock, engine.losses.knock];
   };
-  const [light, free] = after({ spark: 1 }), [loud, cost] = after({ spark: 5, comp: 3 });
+  const [light, free] = after({ spark: 2 }), [loud, cost] = after({ spark: 5, comp: 3 });
   assert.ok(light > 0 && free === 0, `${light}, ${free}`);
   assert.ok(loud > light && cost > 0.1, `${loud}, ${cost}`);
 });
@@ -201,6 +201,24 @@ test('a knocking engine settles, and cooling it brings what coolingGain promises
   assert.ok(wander < 0.01, `wanders ${wander} °C`);
   const promised = engine.coolingGain(parts, 'rad'), cooler = heldHot({ ...parts, rad: parts.rad + 1 }).engine;
   assert.ok(Math.abs(engine.temp - cooler.temp - promised) < 0.02, `${promised} promised, ${engine.temp - cooler.temp} given`);
+});
+
+test('spark and compression still raise the power of an engine that knocks', () => {
+  const POWERFUL = { ...HOT, comp: 0, spark: 4 }, BIG = { cyl: 3, bore: 20, inj: 14, crank: 10, throttle: 1, spark: 5, comp: 1, rad: 20, fan: 15, oil: 10, pump: 9 };
+  for (const [levels, id] of [[POWERFUL, 'spark'], [{ ...HOT, spark: 4, rad: 24, fan: 17 }, 'spark'], [{ ...HOT, spark: 4, comp: 3 }, 'spark'], [BIG, 'comp']]) {
+    const parts = build(levels), was = heldHot(parts).engine, is = heldHot({ ...parts, [id]: parts[id] + 1 }).engine;
+    assert.ok(is.losses.knock > 0.005, `${id} ${JSON.stringify(levels)}: no knock`);
+    assert.ok(is.power > was.power, `${id} ${JSON.stringify(levels)}: ${was.power} to ${is.power} kW`);
+  }
+});
+
+test('every sensor level quiets the loudest knock', () => {
+  const heard = [0, 1, 2, 3].map(ksensor => {
+    const parts = build({ ...HOT, comp: 3, itb: 1, ksensor }), engine = started(parts, { temp: 149 });
+    run(engine, parts, 6, { rev: true });
+    return engine.conditions(parts).knock;
+  });
+  for (let i = 1; i < 4; i++) assert.ok(heard[i] < heard[i - 1] - 0.1, heard.join(', '));
 });
 
 test('starting again forgets the last run completely', () => {

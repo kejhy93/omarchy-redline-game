@@ -9,10 +9,12 @@ const FAULT_MAX = 0.25;              // the most torque one fault takes, so a bi
 const FAULT_SHOWS_AT = 0.01;         // the loss at which the player is told, and the parts that ease it reach the shop
 
 // How hard the engine knocks: hot coolant, lots of spark advance or compression, and load; better fuel pushes it back. From 0 to
-// 1.75, with every part against it. What is heard and what is lost both follow this: the ping is at its loudest from 1 on.
+// 1.3, with every part against it. Compression counts for less than spark, and knock swells slowly with the heat: otherwise one
+// more level of it could cost a well-cooled engine more than it gives. What is heard and what is lost both follow this: the ping
+// is at its loudest from 1 on.
 function knocking(parts, { temp, throttle }) {
-  const from = 95 - 4 * parts.comp + 5 * parts.race;                      // °C
-  return Math.min(1, Math.max(0, (temp - from) / 20)) * (parts.spark / 5 + 0.25 * parts.comp) * (0.3 + 0.7 * throttle);
+  const from = 95 - parts.comp + 5 * parts.race;                          // °C
+  return Math.min(1, Math.max(0, (temp - from) / 30)) * (parts.spark / 5 + 0.1 * parts.comp) * (0.3 + 0.7 * throttle);
 }
 
 // Every fault:
@@ -27,7 +29,7 @@ function knocking(parts, { temp, throttle }) {
 // The loss is steady and never random: 8% of firings missed is 8% less torque.
 const FAULTS = [
   { id: 'knock', name: 'knock', notice: 'The engine is knocking', heats: true,         // the heat goes into the cylinder walls
-    strain: (parts, at) => 0.17 * (knocking(parts, at) - 0.6) },          // a lighter ping costs nothing
+    strain: (parts, at) => 0.17 * (knocking(parts, at) - 0.5) },          // a lighter ping costs nothing
 ];
 for (const fault of FAULTS) Object.freeze(fault);
 Object.freeze(FAULTS);
@@ -37,7 +39,7 @@ const curesFor = id => UPGRADES.filter(u => u.fixes === id);
 // gathered once, since the engine asks every step
 const CURES = Object.fromEntries(FAULTS.map(({ id }) => [id, curesFor(id)]));
 // the share of a fault that is left with these parts fitted: 1 = all of it
-const faultLeft = (id, parts) => (CURES[id] ?? []).reduce((left, u) => left * (1 + u.effects.faultLoss * parts[u.id]), 1);
+const faultLeft = (id, parts) => CURES[id].reduce((left, u) => left * (1 + u.effects.faultLoss * parts[u.id]), 1);
 
 // the share of torque each fault takes right now, by fault id
 function faultLosses(parts, at) {
