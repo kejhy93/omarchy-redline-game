@@ -10,6 +10,8 @@ const AMBIENT = 20;                  // °C of the air, and of a cold engine
 const DERATE_AT = 105;               // °C where the ECU starts pulling power
 // the coolant temperature where the ECU starts pulling power: better fuel takes more heat before it knocks
 const hotLine = parts => DERATE_AT + EFFECTS.race.hotLine * parts.race;
+// how hard the turbo pushes, in levels: a wastegate makes every one of them pull harder
+const turboPush = parts => parts.turbo * (1 + EFFECTS.wg.turboTorque * parts.wg);
 // gearbox: overall ratio per gear (1st = 1). An upshift drops the RPM by the step to the next ratio.
 const GEAR_RATIOS = [0, 1, 0.68, 0.5, 0.4, 0.33, 0.28];
 const gearCount = parts => parts.gbox ? 2 + parts.gbox : 0;
@@ -24,8 +26,7 @@ function stats(parts) {
   const idleRaw = 800 * multiplier('idle', parts);
   // boost heat: the turbo (hotter with a wastegate) or the supercharger, cooled by the intercooler
   const turboHeat = (turbo.boostHeat * parts.turbo * (1 + wg.turboHeat * parts.wg) + sc.boostHeat * parts.sc) * (1 + ic.intercooling * parts.ic);
-  // a wastegate makes every turbo level pull harder
-  const boosted = { ...parts, turbo: parts.turbo * (1 + wg.turboTorque * parts.wg) };
+  const boosted = { ...parts, turbo: turboPush(parts) };
   return {
     tqCyl: 12 * multiplier('torque', boosted),
     redline, redlineRaw, crankLoss, idleRaw, idle: Math.min(redline, idleRaw),
@@ -172,6 +173,10 @@ function createEngine(random) {
   function conditions(parts) {
     const turning = crank.rpm > 30, hot = hotLine(parts), fanOn = parts.fan > 0 && turning;
     const fanWork = fanOn ? clamp((temp - 50) / 60, 0, 1) : 0;
+    // valves float by the RPM you see, gears and all; the torque this costs goes by the plain RPM, so in a high gear the
+    // two can differ for a moment
+    const seen = { rpm: crank.rpm, top: crank.rpm / stats(parts).redline, throttle, temp };
+    const valveFloat = crankLeft > 0 ? 0 : faultLosses(parts, seen).float / FAULT_MAX;
     return {
       turning,
       cold: coldness(),                                   // 1 = stone cold, 0 = warmed up
@@ -179,6 +184,7 @@ function createEngine(random) {
       boiling: clamp((temp - (hot - 3)) / 15, 0, 1),      // steam and bubbling, from just under the hot line
       knock: crankLeft > 0 ? 0 : Math.min(1, knocking(parts, { temp, throttle })) * faultLeft('knock', parts),   // it costs torque too: see faults.js
       misfire: totalLoss(losses, fault => fault.misfires),   // the share of firings that make no power
+      valveFloat,                                         // how far the valves lag the cam: 1 = as bad as it gets
       wastegate: parts.wg && parts.turbo ? clamp((boost - 0.75) / 0.25, 0, 1) : 0,   // how far open
       fanWork,                                            // 0 at its slowest turn, 1 flat out
       fanSpeed: fanOn ? 3 + 9 * fanWork : 0,              // radians per second: 0 when stopped, else 3 to 12

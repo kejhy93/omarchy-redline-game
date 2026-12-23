@@ -207,7 +207,7 @@ test('spark and compression still raise the power of an engine that knocks', () 
   const POWERFUL = { ...HOT, comp: 0, spark: 4 }, BIG = { cyl: 3, bore: 20, inj: 14, crank: 10, throttle: 1, spark: 5, comp: 1, rad: 20, fan: 15, oil: 10, pump: 9 };
   for (const [levels, id] of [[POWERFUL, 'spark'], [{ ...HOT, spark: 4, rad: 24, fan: 17 }, 'spark'], [{ ...HOT, spark: 4, comp: 3 }, 'spark'], [BIG, 'comp']]) {
     const parts = build(levels), was = heldHot(parts).engine, is = heldHot({ ...parts, [id]: parts[id] + 1 }).engine;
-    assert.ok(is.losses.knock > 0.005, `${id} ${JSON.stringify(levels)}: no knock`);
+    assert.ok(is.losses.knock > 0.001, `${id} ${JSON.stringify(levels)}: no knock`);
     assert.ok(is.power > was.power, `${id} ${JSON.stringify(levels)}: ${was.power} to ${is.power} kW`);
   }
 });

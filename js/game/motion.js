@@ -3,23 +3,28 @@
 // ---- the engine's visible motion: turning parts, coolant flow, exhaust puffs and steam -----------
 // How far everything that moves in the drawing has got. It moves on once per drawn frame, slowed down so the eye can
 // follow, and never changes the engine. createMotion() keeps its state to itself; the drawing only reads it.
-// Uses FIRING_ORDERS from the parts catalogue (upgrades.js). Runs without a browser: see tests/motion.test.js.
+// Uses FIRING_ORDERS and sparkAdvance() from the parts catalogue (upgrades.js). Runs without a browser: see tests/motion.test.js.
 
 // coolant dashes: the furthest they move in one frame, kept well under half their 0.52 period, otherwise high RPM strobes
 // them into marching backwards (wagon-wheel effect)
 const FLOW_STEP_MAX = 0.09;
 
+// Whether a firing misses, when `share` of them do: `slot` is its place among the `n` in a cycle. Steps of the golden ratio
+// spread one cylinder's misses evenly over its cycles, and the slots set the cylinders apart, so none of them looks dead.
+const firingMisses = (cycle, slot, n, share) => (((cycle * 0.6180339887498949 + slot / n) % 1) + 1) % 1 < share;
+
 // `random` (0..1) scatters the puffs and the steam
 function createMotion(random) {
   let crankDeg, flow, fanAngle, turboAngle, puffs, steam;
   let appear, lastCycle;               // by cylinder: 0 to 1 as it is bolted on; the exhaust cycle it was last seen in
+  let misses, sparkCycle;              // by cylinder: whether its latest firing missed; the cycle that firing began
 
   // a new engine, standing still, with every fitted cylinder in place
   function start(parts) {
     crankDeg = 0; flow = 0; fanAngle = 0; turboAngle = 0;
     puffs = []; steam = [];
     appear = Array.from({ length: FIRING_ORDERS.length }, (_, i) => i < parts.cyl ? 1 : 0);
-    lastCycle = [];
+    lastCycle = []; misses = []; sparkCycle = [];
   }
 
   // The engine catches after cranking: a burst of puffs. `seeded` draws them, since this happens in the simulation.
@@ -46,6 +51,11 @@ function createMotion(random) {
       }
       lastCycle[i] = cyc;
     }
+    // each firing is settled at its spark and stays so for the whole cycle, however the misfires change meanwhile
+    for (let i = 0; i < n; i++) {
+      const slot = order.indexOf(i), cyc = Math.floor((crankDeg - slot * 720 / n + sparkAdvance(parts)) / 720);
+      if (cyc !== sparkCycle[i]) { sparkCycle[i] = cyc; misses[i] = firingMisses(cyc, slot, n, now.misfire); }
+    }
     for (const p of puffs) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.98; }
     puffs = puffs.filter(p => p.life < p.max);
     if (now.boiling > 0 && steam.length < 30 && random() < dt * Math.min(12, 2.4 + 12 * now.boiling)) {
@@ -63,6 +73,7 @@ function createMotion(random) {
     get turboAngle() { return turboAngle; },    // radians
     get puffs() { return puffs; },              // each { x, y, life, max }: where it is, and its age of `max` seconds
     get steam() { return steam; },              // the same
+    get misses() { return misses; },            // by cylinder: true = its latest firing missed, so it stays dark
     get appear() { return appear; },            // by cylinder: 0 = not there, 1 = fully bolted on
   };
 }

@@ -5,7 +5,7 @@
 // times. Each cylinder has its own small timing and strength quirk, so the cycle-rate burble comes
 // out of the pulses themselves. Every firing also gets random jitter (rougher at idle with a big cam)
 // and the odd misfire. The pulse train then goes through an exhaust-pipe comb resonance and muffler EQ.
-// A second output carries the mechanical clicks (valve ticks, knock) dry, since they come from the block.
+// A second output carries the mechanical clicks (valve ticks and clatter, knock) dry, since they come from the block.
 // Bolt-ons shape it: headers set the firing-offset rumble, muffler and straight pipes open up the body, a cat
 // delete crackles more; intake parts roar, velocity stacks add a resonance near the redline.
 // Around it: starter, intake, turbo and blow-off (or surge flutter), supercharger whine, wastegate hiss, fan, boil, gear whine; panned like the drawing
@@ -15,7 +15,7 @@ class EnginePulses extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     const k = (name, max = 1) => ({ name, defaultValue: 0, minValue: 0, maxValue: max, automationRate: 'k-rate' });
     return [k('rpm', 20000), { ...k('cyl', 8), defaultValue: 1 }, k('throttle'), k('lumpy'), k('pop'),
-      k('cut'), k('crank'), k('miss'), k('knock'), k('tick'), k('tickTone'), k('tickCrisp'),
+      k('cut'), k('crank'), k('miss'), k('knock'), k('tick'), k('tickTone'), k('tickCrisp'), k('clatter'),
       { ...k('uneven', 3), defaultValue: 1 }, { ...k('crackle', 4), defaultValue: 1 }, k('bark'), k('rattle'), k('itb')];
   }
   constructor() {
@@ -42,6 +42,11 @@ class EnginePulses extends AudioWorkletProcessor {
       this.click({ wait: at * interval * 2, age: 0, amp: k.tick * (0.8 + 0.4 * this.rand()) * 0.05,
         hz: (2400 + 1200 * this.rand()) * tone * (1 + 0.4 * k.tickCrisp), decay: 0.0014 / tone / crisp,
         noise: k.tick * 0.03 * tone * crisp, noiseDecay: 0.0005 / crisp });
+    }
+    // valve float: the valves slam onto their seats late and bounce, a loose metallic clatter over the ticks
+    if (k.clatter > 0) for (const at of [0.42, 0.8]) {
+      if (this.rand() < 0.3 + 0.6 * k.clatter) this.click({ wait: (at + 0.12 * this.rand()) * interval * 2, age: 0, amp: 0.07 * k.clatter * (0.6 + 0.4 * this.rand()),
+        hz: 1900 + 900 * this.rand(), decay: 0.0022, noise: 0.05 * k.clatter, noiseDecay: 0.0009 });
     }
     // light flywheel at idle: the clutch and gear teeth chatter, a dull loose rattle on each firing
     if (k.rattle > 0 && this.rand() < 0.7) this.click({ wait: 0.002 + 0.004 * this.rand(), age: 0, amp: 0.04 * k.rattle * idle,
@@ -88,7 +93,7 @@ class EnginePulses extends AudioWorkletProcessor {
     const outL = outputs[0][0], outR = outputs[0][1] ?? outL, mech = outputs[1][0];
     const rpm = params.rpm[0], cyl = Math.round(params.cyl[0]), thr = params.throttle[0];
     const lumpy = params.lumpy[0], pop = params.pop[0];
-    const k = { cut: params.cut[0], crank: params.crank[0], miss: params.miss[0], knock: params.knock[0], tick: params.tick[0], tickTone: params.tickTone[0], tickCrisp: params.tickCrisp[0], crackle: params.crackle[0], bark: params.bark[0], rattle: params.rattle[0], itb: params.itb[0] };
+    const k = { cut: params.cut[0], crank: params.crank[0], miss: params.miss[0], knock: params.knock[0], tick: params.tick[0], tickTone: params.tickTone[0], tickCrisp: params.tickCrisp[0], clatter: params.clatter[0], crackle: params.crackle[0], bark: params.bark[0], rattle: params.rattle[0], itb: params.itb[0] };
     const uneven = params.uneven[0];
     const dt = 1 / sampleRate, step = rpm / 120 * dt;
     for (let i = 0; i < outL.length; i++) {
@@ -228,7 +233,7 @@ function buildEngine(a) {
     bark: [p('bark'), 0.3], itb: [p('itb'), 0.3], pop: [p('pop'), 0.05], uneven: [p('uneven'), 0.3], crackle: [p('crackle'), 0.3],
     bodyDb: [body.gain, 0.3], scoopDb: [scoop.gain, 0.3], pulseLevel: [pulseGain.gain, 0.3],
     cut: [p('cut'), 0], crank: [p('crank'), 0], miss: [p('miss'), 0.05], knock: [p('knock'), 0.1],
-    tick: [p('tick'), 0.2], tickTone: [p('tickTone'), 0.3], tickCrisp: [p('tickCrisp'), 0.3],
+    tick: [p('tick'), 0.2], tickTone: [p('tickTone'), 0.3], tickCrisp: [p('tickCrisp'), 0.3], clatter: [p('clatter'), 0.1],
     pipeDelay: [pipe.delayTime, 0.3], exhaustHz: [lp.frequency, k],
     intakeHz: [intake.f.frequency, k], intakeQ: [intake.f.Q, 0.3], intakeLevel: [intake.g.gain, k],
     stackHz: [stackRes.f.frequency, k], stackLevel: [stackRes.g.gain, k],

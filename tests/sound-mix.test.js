@@ -11,7 +11,7 @@ const { UPGRADES, createEngine, createSoundMix, freshLevels } = vm.runInNewConte
 const build = levels => ({ ...freshLevels(), ...levels });
 // an engine as the mix reads it, held in one shape: idling and warm unless told otherwise
 const IDLE = { rpm: 900, throttle: 0, boost: 0, gear: 0, cranking: false, fuelCut: false, catchMiss: 0 };
-const CALM = { turning: true, cold: 0, boiling: 0, knock: 0, misfire: 0, wastegate: 0, fanWork: 0, fanSpeed: 3, fanBlades: 4 };
+const CALM = { turning: true, cold: 0, boiling: 0, knock: 0, misfire: 0, valveFloat: 0, wastegate: 0, fanWork: 0, fanSpeed: 3, fanBlades: 4 };
 const mixer = () => createSoundMix(() => 0.5);
 const heard = (levels, engine = {}, now = {}, events = [], mix = mixer()) => mix({ ...IDLE, ...engine }, { ...CALM, ...now }, build(levels), events);
 const voices = (...args) => heard(...args).voices;
@@ -33,6 +33,11 @@ test('the supercharger whines by its type, and only when one is fitted', () => {
   assert.ok(roots.scHz < screw.scHz && screw.scHz < centrifugal.scHz);
   for (const v of [roots, screw, centrifugal]) assert.ok(v.scLevel > 0);
   assert.equal(voices({}, { rpm: 1700 }).scLevel, 0);
+});
+
+test('floating valves clatter, and seated ones do not', () => {
+  assert.equal(voices({}, { rpm: 9000 }).clatter, 0);
+  assert.ok(voices({}, { rpm: 9000 }, { valveFloat: 0.8 }).clatter > voices({}, { rpm: 9000 }, { valveFloat: 0.2 }).clatter);
 });
 
 test('the turbo is heard on boost, not on RPM', () => {
