@@ -392,6 +392,21 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, fg, line, fi
   c.globalAlpha = 1;
 }
 
+// a coil on top of every plug, between the cams: a turn more of winding with every level
+function drawCoilPacks({ c, px, strokeRect, label, L, fill2, n, appear }) {
+  if (!L.coils) return;
+  for (let i = 0; i < n; i++) {
+    const x = i * S;
+    c.globalAlpha = appear[i];
+    strokeRect(x - 0.12, -6.95, 0.24, 0.8, fill2, P.yellow, 1.5);
+    c.strokeStyle = P.yellow; c.lineWidth = px(1.2); c.beginPath();
+    for (let k = 0; k <= L.coils; k++) { const y = -6.8 + 0.5 * k / L.coils; c.moveTo(x - 0.12, y + 0.05); c.lineTo(x + 0.12, y - 0.05); }
+    c.stroke();
+  }
+  c.globalAlpha = 1;
+  label('COILS', -S / 2 - 0.15, -6.5, P.yellow, 9, 'right');
+}
+
 // one per cylinder, angled into the intake side of its head: fatter with every level, spraying on the intake stroke
 function drawInjectors({ c, poly, L, fg, n, phaseOf, appear }) {
   if (!L.inj) return;
@@ -543,6 +558,6 @@ function drawEcu({ c, px, strokeRect, circle, label, L, derate, fg, fill2 }) {
 const ENGINE_LAYERS = [
   drawCoolingPipes, drawRadiator, drawFan, drawWaterPump, drawOilCooler, drawSteam, drawExhaust, drawCatAndMuffler,
   drawWastegate, drawPuffs, drawTurbo, drawSupercharger, drawIntercooler, drawBlowOffValve, drawBlock, drawCylinders,
-  drawInjectors, drawCrankcase, drawFlywheel, drawFuelRail, drawColdAirIntake, drawThrottleBodies, drawSolidMounts,
+  drawInjectors, drawCoilPacks, drawCrankcase, drawFlywheel, drawFuelRail, drawColdAirIntake, drawThrottleBodies, drawSolidMounts,
   drawGearbox, drawThrottleBody, drawEcu,
 ];
