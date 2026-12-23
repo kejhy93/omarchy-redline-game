@@ -43,7 +43,7 @@ const pct = share => `${share < 0 ? '-' : '+'}${Math.round(Math.abs(share) * 100
 //                                    its loss as a share of that sum, so on a long crank +400 rpm gives less than 400
 //   boostHeat, turboTorque, turboHeat, intercooling, redlineTorque   act together in stats() and torqueAt()
 //   gearIncome                       income per engaged gear
-// What a part does beyond a number (lag, inertia, knock, sound) stays with the code that does it.
+// What a part does beyond a number (lag, inertia, when it knocks, sound) stays with the code that does it.
 //   faultLoss                        takes this share off the fault the part `fixes`; see faults.js
 // `fixes` names the fault a part eases. The part stays out of the shop until that fault has shown up in the run. It needs a
 // `max` low enough to leave some of the fault, and no `key`: a part without one is bought by clicking.
@@ -98,7 +98,7 @@ const UPGRADES = [
     now: s => s.idleRaw > s.redline ? 'held back by the redline' : `idles at ${Math.round(s.idle)} rpm` },
   { id: 'overlap', group: 'valve', key: '9', name: 'Valve overlap', effects: { torque: 0.06 }, desc: e => `${pct(e.torque)} torque`, base: 150, growth: 2.4, max: 4,
     unlock: parts => parts.cam >= 3, needs: 'Sport camshaft Lv 3', now: (s, parts) => `${valveOverlap(parts)}° both valves open` },
-  { id: 'spark', group: 'valve', key: '0', name: 'Spark advance', effects: { torque: 0.06, heat: -0.04 }, desc: e => `${pct(e.torque)} torque, ${pct(e.heat)} heat`, base: 40, growth: 2.2, max: 5,
+  { id: 'spark', group: 'valve', key: '0', name: 'Spark advance', effects: { torque: 0.06, heat: -0.04 }, desc: e => `${pct(e.torque)} torque, ${pct(e.heat)} heat, knocks when hot`, base: 40, growth: 2.2, max: 5,
     now: (s, parts) => `fires ${sparkAdvance(parts)}° before TDC` },
   // ---- drivetrain: hold the rev and it climbs through the gears; each engaged gear adds to income
   { id: 'gbox', group: 'drive', key: 'K', name: 'Gearbox', effects: { gearIncome: 0.06 }, desc: e => `+1 gear: ${pct(e.gearIncome)} $ per gear while you hold the rev`, base: 4000, growth: 3, max: 4,
@@ -120,6 +120,7 @@ const UPGRADES = [
     unlock: parts => parts.rad >= 4, needs: 'Radiator core Lv 4' },
   { id: 'ecu', group: 'cool', key: 'B', name: 'Smarter ECU map', desc: 'Gentler power cut when hot', base: 600, growth: 4, max: 3,
     unlock: parts => parts.spark >= 3, needs: 'Spark advance Lv 3', now: (s, parts) => `cuts to ${Math.round(s.cutFloor * 100)}% by ${Math.round(hotLine(parts) + s.cutSpan * (1 - s.cutFloor))} °C` },
+  { id: 'ksensor', group: 'cool', name: 'Knock sensor', fixes: 'knock', effects: { faultLoss: -0.3 }, desc: e => `${pct(e.faultLoss)} knock`, base: 1000, growth: 3, max: 3 },
   { id: 'ic', group: 'cool', key: 'N', name: 'Intercooler', effects: { intercooling: -0.2 }, desc: e => `${pct(e.intercooling)} boost heat`, base: 20000, growth: 5, max: 3,
     unlock: parts => parts.turbo >= 1 || parts.sc >= 1, needs: 'a turbo or supercharger', now: s => `boost heat +${Math.round(s.turboHeat * 100)}%` },
 ];

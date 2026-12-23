@@ -8,6 +8,13 @@
 const FAULT_MAX = 0.25;              // the most torque one fault takes, so a bigger build still nearly always pays off
 const FAULT_SHOWS_AT = 0.01;         // the loss at which the player is told, and the parts that ease it reach the shop
 
+// How hard the engine knocks: hot coolant, lots of spark advance or compression, and load; better fuel pushes it back. From 0 to
+// 1.75, with every part against it. What is heard and what is lost both follow this: the ping is at its loudest from 1 on.
+function knocking(parts, { temp, throttle }) {
+  const from = 95 - 4 * parts.comp + 5 * parts.race;                      // °C
+  return Math.min(1, Math.max(0, (temp - from) / 20)) * (parts.spark / 5 + 0.25 * parts.comp) * (0.3 + 0.7 * throttle);
+}
+
 // Every fault:
 //   id, name            `name` is what the gauges call it, in one short word
 //   notice              what the player is told when it first shows up, without a full stop
@@ -18,6 +25,8 @@ const FAULT_SHOWS_AT = 0.01;         // the loss at which the player is told, an
 //                       that is why the boost, which follows the RPM you see, is not among them.
 // The loss is steady and never random: 8% of firings missed is 8% less torque.
 const FAULTS = [
+  { id: 'knock', name: 'knock', notice: 'The engine is knocking',
+    strain: (parts, at) => 0.17 * (knocking(parts, at) - 0.6) },          // a lighter ping costs nothing
 ];
 for (const fault of FAULTS) Object.freeze(fault);
 Object.freeze(FAULTS);
@@ -27,7 +36,7 @@ const curesFor = id => UPGRADES.filter(u => u.fixes === id);
 // gathered once, since the engine asks every step
 const CURES = Object.fromEntries(FAULTS.map(({ id }) => [id, curesFor(id)]));
 // the share of a fault that is left with these parts fitted: 1 = all of it
-const faultLeft = (id, parts) => CURES[id].reduce((left, u) => left * (1 + u.effects.faultLoss * parts[u.id]), 1);
+const faultLeft = (id, parts) => (CURES[id] ?? []).reduce((left, u) => left * (1 + u.effects.faultLoss * parts[u.id]), 1);
 
 // the share of torque each fault takes right now, by fault id
 function faultLosses(parts, at) {

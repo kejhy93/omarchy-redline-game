@@ -164,6 +164,45 @@ test('conditions: knock needs heat and timing, comes with load, and better fuel 
   assert.ok(knock({ spark: 3, race: 1 }) < idle);
 });
 
+// Holds the rev until the coolant has settled; returns the engine, and how far the coolant still wandered in the last 10 s
+function heldHot(parts) {
+  const engine = started(parts, { temp: 90 });
+  run(engine, parts, 150, { rev: true });
+  let lo = Infinity, hi = -Infinity;
+  run(engine, parts, 10, { rev: true }, e => { lo = Math.min(lo, e.temp); hi = Math.max(hi, e.temp); });
+  return { engine, wander: hi - lo };
+}
+const HOT = { cyl: 4, bore: 20, inj: 14, crank: 9, throttle: 1, spark: 5, comp: 1, turbo: 3, rad: 20, fan: 13, oil: 11, pump: 9 };
+
+test('knock costs torque once it is loud, and a light ping costs nothing', () => {
+  const after = (levels, seconds = 6) => {
+    const parts = build({ throttle: 1, itb: 1, ...levels }), engine = started(parts, { temp: 140 });
+    run(engine, parts, seconds, { rev: true });
+    return [engine.conditions(parts).knock, engine.losses.knock];
+  };
+  const [light, free] = after({ spark: 1 }), [loud, cost] = after({ spark: 5, comp: 3 });
+  assert.ok(light > 0 && free === 0, `${light}, ${free}`);
+  assert.ok(loud > light && cost > 0.1, `${loud}, ${cost}`);
+});
+
+test('the knock sensor quiets the knock and gives torque back, at the same temperature', () => {
+  const bare = heldHot(build(HOT)), fitted = heldHot(build({ ...HOT, ksensor: 2 }));
+  assert.ok(bare.engine.losses.knock > 0.05);
+  assert.ok(Math.abs(fitted.engine.losses.knock / bare.engine.losses.knock - 0.4) < 1e-6);
+  assert.ok(fitted.engine.conditions(build({ ...HOT, ksensor: 2 })).knock < bare.engine.conditions(build(HOT)).knock);
+  // what knock takes from the crank still heats the coolant, so it is worth fitting even while the ECU is cutting
+  assert.ok(Math.abs(fitted.engine.temp - bare.engine.temp) < 0.01);
+  assert.ok(Math.abs(bare.engine.power / fitted.engine.power - (1 - bare.engine.losses.knock) / (1 - fitted.engine.losses.knock)) < 1e-6);
+});
+
+test('a knocking engine settles, and cooling it brings what coolingGain promises', () => {
+  const parts = build(HOT), { engine, wander } = heldHot(parts);
+  assert.ok(engine.losses.knock > 0.05);
+  assert.ok(wander < 0.01, `wanders ${wander} °C`);
+  const promised = engine.coolingGain(parts, 'rad'), cooler = heldHot({ ...parts, rad: parts.rad + 1 }).engine;
+  assert.ok(Math.abs(engine.temp - cooler.temp - promised) < 0.02, `${promised} promised, ${engine.temp - cooler.temp} given`);
+});
+
 test('starting again forgets the last run completely', () => {
   const parts = build({ throttle: 1, cyl: 2, turbo: 3, gbox: 2, crank: 6 });
   const used = started(parts), fresh = started(parts);
