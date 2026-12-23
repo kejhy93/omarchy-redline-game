@@ -34,11 +34,29 @@ function update(dt) {
     const target = ((s.idle + (s.redline - s.idle) * throttle) * (1 + hunt * huntAmp + 0.35 * flare) + over) * derate;
     // a capped climb and a slow fall, so a rev is a long rising note rather than a snap
     const climb = (450 + 0.12 * s.redline) / inertia, fall = 650 / inertia;    // rpm per second
+    // gearbox: press the rev and it drops into 1st; near the redline it shifts up (clutch in for a moment, then the
+    // RPM drops by the ratio step); higher gears pull harder, so RPM climbs slower. Lift off and it stays in gear,
+    // coasting down. When the RPM sags too low it drops a gear with a rev-matching blip, and back at idle it slips
+    // into neutral. The downshift point stays well under where the blip would trigger the next upshift.
+    const gears = gearCount();
+    const downAt = Math.min(Math.max(0.5 * s.redline, 1.2 * s.idle), 0.6 * s.redline);
+    if (gears && throttle > 0.5 && !gearNo) { gearNo = 1; shifts++; }
+    else if (gearNo && shiftLeft <= 0) {
+      if (throttle < 0.3 && rpm <= s.idle * 1.08) gearNo = 0;
+      else if (gearNo > 1 && rpm < downAt) { gearNo--; rpm *= GEAR_RATIOS[gearNo] / GEAR_RATIOS[gearNo + 1]; shifts++; }
+    }
+    let clutch = false;
+    if (shiftLeft > 0) {
+      shiftLeft -= dt; clutch = true;
+      if (shiftLeft <= 0) { gearNo++; rpm *= GEAR_RATIOS[gearNo] / GEAR_RATIOS[gearNo - 1]; shifts++; if (L.dog) shake = Math.max(shake, 0.03); }
+    } else if (gearNo && gearNo < gears && rpm >= s.redline * 0.95) shiftLeft = L.dog ? 0.04 : 0.22;
+    const load = gearNo ? 1 + 0.3 * (gearNo - 1) : 1;
     // rev limiter: a hard fuel cut at the redline until RPM drops ~80 rpm, then fuel comes back
     if (rpm >= s.redline) fuelCut = true;
     else if (rpm < s.redline - 80) fuelCut = false;
     if (fuelCut) rpm -= 1300 / inertia * dt;
-    else rpm += THREE.MathUtils.clamp((target - rpm) * 1.6, -fall, climb) * dt;
+    else if (clutch) rpm -= fall * 0.6 * dt;                              // mid-shift: off the gas
+    else rpm += THREE.MathUtils.clamp((target - rpm) * 1.6, -fall, climb / load) * dt;
     rpm = Math.min(rpm, s.redline + 5);
     // the economy runs on plain RPM, without the hunt, the flare or the limiter bounce, so feel never moves money
     const plain = (s.idle + (s.redline - s.idle) * throttle) * derate;
@@ -54,7 +72,7 @@ function update(dt) {
   }
   torque = torqueAt(s, throttle, econRpm);
   power = torque * econRpm / 9549;
-  income = power * 1.2 * s.mult;
+  income = power * 1.2 * s.mult * (1 + gearBonus() * gearNo);
   money += income * dt;
   earned += income * dt;
   score = earned;

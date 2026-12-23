@@ -18,6 +18,7 @@ const GROUPS = [
   { id: 'valve', name: 'VALVETRAIN', color: 'yellow' },
   { id: 'induct', name: 'INDUCTION', color: 'magenta' },
   { id: 'exhaust', name: 'EXHAUST', color: 'red' },
+  { id: 'drive', name: 'DRIVETRAIN', color: 'blue' },
   { id: 'cool', name: 'COOLING', color: 'cyan' },
 ];
 // the coolant temperature where the ECU starts pulling power: better fuel takes more heat before it knocks
@@ -26,10 +27,15 @@ const SC_TYPES = ['Roots', 'Twin-screw', 'Centrifugal'];
 const scType = lv => SC_TYPES[lv >= 6 ? 2 : lv >= 3 ? 1 : 0];
 const HEADER_TYPES = ['cast manifold', '4-1 headers', 'tri-Y headers', 'equal-length headers'];
 const FUEL_TYPES = ['pump 91', 'pump 98', 'E85', 'race fuel'];
+// gearbox: overall ratio per gear (1st = 1). An upshift drops the RPM by the step to the next ratio.
+const GEAR_RATIOS = [0, 1, 0.68, 0.5, 0.4, 0.33, 0.28];
+const gearCount = () => L.gbox ? 2 + L.gbox : 0;
+// income bonus per engaged gear while revving: road speed is money
+const gearBonus = () => 0.06 + 0.02 * L.scg;
 
 // The parts, in shop order. Every one is a physical piece that shows up in the drawing. `key` is its fixed
 // hotkey: digits for the first engine parts, the bottom letter row (Z…N) for cooling, the top row (W E T Y U I) for the
-// later block and fuel parts, and the home row (A…J) for induction and exhaust. Saves are keyed by id, so order is free.
+// later block and fuel parts, the home row (A…J) for induction and exhaust, and K L , . for the drivetrain. Saves are keyed by id, so order is free.
 // `excludes` names a part that can't be fitted alongside this one in the same run.
 const UPGRADES = [
   // ---- block
@@ -83,6 +89,15 @@ const UPGRADES = [
     unlock: () => L.cam >= 3, needs: 'Sport camshaft Lv 3', now: s => `${20 * L.overlap}° both valves open` },
   { id: 'spark', group: 'valve', key: '0', name: 'Spark advance', desc: '+6% torque, -4% heat', base: 40, growth: 2.2, max: 5,
     now: s => `fires ${5 * L.spark}° before TDC` },
+  // ---- drivetrain: hold the rev and it climbs through the gears; each engaged gear adds to income
+  { id: 'gbox', group: 'drive', key: 'K', name: 'Gearbox', desc: '+1 gear: +6% $ per gear while you hold the rev', base: 4000, growth: 3, max: 4,
+    unlock: () => L.throttle >= 1, needs: 'Throttle pedal', now: () => `${gearCount()}-speed, in ${gearNo || 'N'}` },
+  { id: 'scg', group: 'drive', key: 'L', name: 'Straight-cut gears', desc: '+2% $ per gear, a loud gear whine', base: 15000, growth: 1, max: 1,
+    unlock: () => L.gbox >= 2, needs: 'Gearbox Lv 2' },
+  { id: 'dog', group: 'drive', key: ',', code: 'Comma', name: 'Dog box', desc: 'Near-instant shifts, a clunk on every one', base: 25000, growth: 1, max: 1,
+    unlock: () => L.scg >= 1, needs: 'Straight-cut gears' },
+  { id: 'mounts', group: 'drive', key: '.', code: 'Period', name: 'Solid engine mounts', desc: '+4% torque, the shake comes through', base: 7000, growth: 1, max: 1,
+    unlock: () => L.cyl >= 3, needs: '3 cylinders' },
   // ---- cooling
   { id: 'rad', group: 'cool', key: 'Z', name: 'Radiator core', desc: '+35% heat exchange', base: 15, growth: 1.17,
     now: s => `sheds ${fmt(s.K)} kW per °C` },
@@ -100,7 +115,7 @@ const UPGRADES = [
 // each part's hotkey becomes a buy action (digits also answer on the numpad)
 for (const u of UPGRADES) {
   u.cool = u.group === 'cool';
-  ACTIONS[`buy_${u.id}`] = /\d/.test(u.key) ? [`Digit${u.key}`, `Numpad${u.key}`] : [`Key${u.key}`];
+  ACTIONS[`buy_${u.id}`] = u.code ? [u.code] : /\d/.test(u.key) ? [`Digit${u.key}`, `Numpad${u.key}`] : [`Key${u.key}`];
 }
 const freshLevels = () => Object.fromEntries(UPGRADES.map(u => [u.id, u.id === 'cyl' ? 1 : 0]));
 const isMaxed = u => u.max !== undefined && L[u.id] >= u.max;

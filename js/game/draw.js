@@ -31,6 +31,8 @@ function draw(dt) {
     for (const p of steam) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; }
     steam = steam.filter(p => p.life < p.max);
   }
+  // solid mounts: the engine's vibration shakes the whole view, harder at idle and on a dog-box shift
+  if (live && state === 'playing' && L.mounts && rpm > 30) shake = Math.max(shake, 0.006 * (1.3 - 0.5 * throttle));
   updateAudio();
   render2D(dt);
   texture.needsUpdate = true;

@@ -47,7 +47,8 @@ function drawGauges(c, W, H) {
     ['POWER', `${fmt(power)} kW`, P.foreground],
     ['TORQUE', `${fmt(torque)} Nm`, P.foreground],
     ['HEAT IN / OUT', `${fmt(heatGen)} / ${fmt(Math.max(0, heatOut))} kW`, heatGen > heatOut * 1.05 && temp > 90 ? P.orange : P.foreground],
-    ['CYLINDERS', `${L.cyl}`, P.foreground],
+    L.gbox ? ['GEAR', `${gearNo || 'N'} / ${gearCount()}${gearNo ? `  +${Math.round(gearBonus() * gearNo * 100)}% $` : ''}`, gearNo ? P.blue : P.foreground]
+      : ['CYLINDERS', `${L.cyl}`, P.foreground],
     [L.throttle ? 'THROTTLE' : 'INCOME', L.throttle ? `${Math.round(throttle * 100)}%` : `$${fmt(income)}/s`, throttle > 0.05 ? P.green : P.foreground],
   ];
   c.textAlign = 'left'; c.textBaseline = 'middle';
