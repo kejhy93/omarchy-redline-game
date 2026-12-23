@@ -67,7 +67,7 @@ function render2D(dt, now) {
 }
 
 // Draws the engine on `c`, already scaled to the engine's own units (`px` turns screen pixels into them). `motion` holds what the
-// animation has reached: crankDeg, flow, fanAngle, turboAngle, clock, puffs, steam, appear. Returns the labels to paint over it.
+// animation has reached: crankDeg, flow, fanAngle, turboAngle, clock, puffs, steam, appear, misses. Returns the labels to paint over it.
 function drawEngine(c, { engine, L, now, lay, px, motion }) {
   const { rpm, temp, throttle, derate, gear: gearNo } = engine, { crankDeg, flow } = motion;
   const heat = THREE.MathUtils.clamp((temp - 50) / 70, 0, 1);
@@ -318,7 +318,7 @@ function drawBlock({ c, strokeRect, line, fill, coolHot, coolCold, n, end }) {
 // how strongly floating valves glow, 0 to 1: it can be seen by the time the player is told of the fault, then grows
 const floatGlow = float => 0.25 * Math.min(1, float * FAULT_MAX / FAULT_SHOWS_AT) + 0.55 * float;
 // bore, head, valves, cams, spark, piston, rod and crank web of each one
-function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, line, fill2, n, bw, phaseOf, clock, appear }) {
+function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, line, fill2, n, bw, phaseOf, misses, clock, appear }) {
   const base = 0.22 - 0.01 * Math.min(L.cam, 6);      // a sport cam's base circle is smaller, so its lobe lifts more
   for (let i = 0; i < n; i++) {
     const x = i * S, a = appear[i];
@@ -333,7 +333,7 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, lin
     // bore
     strokeRect(x - bw / 2, -4.5, bw, 3.25, P.background, line, 1.5);
     // combustion: bright on the power stroke
-    const burn = sinceSpark < 20 ? sinceSpark / 20 : sinceSpark < 140 + adv ? 1 - (sinceSpark - 20) / (120 + adv) : 0;
+    const missed = misses[i], burn = missed ? 0 : sinceSpark < 20 ? sinceSpark / 20 : sinceSpark < 140 + adv ? 1 - (sinceSpark - 20) / (120 + adv) : 0;
     if (burn > 0) {
       const g = c.createLinearGradient(0, -4.5, 0, top);
       g.addColorStop(0, rgba(P.yellow, 0.95 * burn)); g.addColorStop(1, rgba(P.orange, 0.5 * burn));
@@ -370,7 +370,7 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, lin
     }
     // spark plug and its spark
     strokeRect(x - 0.1, -6.15, 0.2, 0.55, mix(P.background, fg, 0.4), fg, 1);
-    if (sinceSpark < 24) {
+    if (sinceSpark < 24 && !missed) {
       c.strokeStyle = P.yellow; c.lineWidth = px(2); c.beginPath();
       for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + clock * 20; c.moveTo(x, -4.65); c.lineTo(x + Math.cos(a) * 0.22, -4.65 + Math.sin(a) * 0.22); }
       c.stroke();
@@ -401,6 +401,23 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, lin
     label(`CYL ${i + 1}`, x, 2.95, burn > 0.3 ? P.orange : P.muted);
   }
   c.globalAlpha = 1;
+}
+
+// iridium plugs: a bright threaded shank down through each head to a fine tip in the chamber, with more thread every level
+function drawIridiumPlugs({ c, px, strokeRect, poly, label, L, fg, n, end2, appear }) {
+  if (!L.plugs) return;
+  const metal = mix(fg, P.cyan, 0.5), turns = 2 + 2 * L.plugs;
+  for (let i = 0; i < n; i++) {
+    const x = i * S;
+    c.globalAlpha = appear[i];
+    strokeRect(x - 0.13, -5.6, 0.26, 0.7, mix(P.background, metal, 0.35), metal, 1.5);
+    c.strokeStyle = metal; c.lineWidth = px(1); c.beginPath();
+    for (let k = 1; k < turns; k++) { const y = -5.6 + 0.7 * k / turns; c.moveTo(x - 0.13, y + 0.03); c.lineTo(x + 0.13, y - 0.03); }
+    c.stroke();
+    poly([[x, -4.9], [x, -4.66]], metal, 0.05);
+  }
+  c.globalAlpha = 1;
+  label(`IRIDIUM ${L.plugs}`, end2 + 0.15, -5.35, metal, 9, 'left');
 }
 
 // a coil on top of every plug, between the cams: a turn more of winding with every level
@@ -569,6 +586,6 @@ function drawEcu({ c, px, strokeRect, circle, label, L, derate, fg, fill2 }) {
 const ENGINE_LAYERS = [
   drawCoolingPipes, drawRadiator, drawFan, drawWaterPump, drawOilCooler, drawSteam, drawExhaust, drawCatAndMuffler,
   drawWastegate, drawPuffs, drawTurbo, drawSupercharger, drawIntercooler, drawBlowOffValve, drawBlock, drawCylinders,
-  drawInjectors, drawCoilPacks, drawCrankcase, drawFlywheel, drawFuelRail, drawColdAirIntake, drawThrottleBodies, drawSolidMounts,
+  drawIridiumPlugs, drawInjectors, drawCoilPacks, drawCrankcase, drawFlywheel, drawFuelRail, drawColdAirIntake, drawThrottleBodies, drawSolidMounts,
   drawGearbox, drawThrottleBody, drawEcu,
 ];

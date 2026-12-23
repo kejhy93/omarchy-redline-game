@@ -138,6 +138,34 @@ test('a new engine has no faults, idling or flat out', () => {
   }
 });
 
+test('the spark blows out under boost and compression, harder with the pedal, and plugs ease it', () => {
+  const FULL = { rpm: 5000, top: 1, throttle: 1, temp: 90 };
+  const loss = (levels, at = FULL) => real.faultLosses({ ...real.freshLevels(), ...levels }, at).blowout;
+  assert.equal(loss({ cyl: 8, bore: 60, inj: 40, crank: 30, spark: 5, cam: 10, wg: 3 }), 0);   // no boost or compression, however big
+  assert.equal(loss({ turbo: 1 }), 0);
+  for (const levels of [{ turbo: 2 }, { sc: 2 }, { comp: 2 }]) assert.ok(loss(levels) >= real.FAULT_SHOWS_AT, JSON.stringify(levels));
+  assert.ok(loss({ turbo: 4, wg: 2 }) > loss({ turbo: 4 }));
+  assert.ok(loss({ turbo: 4 }, { ...FULL, throttle: 0 }) < loss({ turbo: 4 }) / 2);
+  assert.equal(loss({ turbo: 30, comp: 3 }), real.FAULT_MAX);
+  near(loss({ turbo: 30, plugs: 3 }), real.FAULT_MAX * 0.1, 'three levels of plugs');
+});
+
+test('a turbo engine misfires by as much as the blown sparks cost it', () => {
+  const parts = { ...real.freshLevels(), cyl: 2, throttle: 1, turbo: 6, rad: 30 }, engine = real.createEngine(() => 0.5);
+  engine.start(parts);
+  for (let i = 0; i < 20 * 120; i++) engine.step(1 / 120, parts, { rev: true });
+  assert.ok(engine.losses.blowout > 0.05);
+  assert.ok(engine.conditions(parts).misfire >= engine.losses.blowout - 1e-9);     // other faults may add to it
+});
+
+test('one more level of boost or compression pays off, whatever sparks it blows out', () => {
+  const torque = parts => real.stats(parts).tqCyl * (1 - real.faultLosses(parts, { rpm: 5000, top: 1, throttle: 1, temp: 90 }).blowout);
+  for (const id of ['turbo', 'sc', 'comp']) for (let boost = 0; boost < 30; boost++) for (let comp = 0; comp < 3; comp++) for (const plugs of [0, 3]) {
+    const was = { ...real.freshLevels(), [id === 'sc' ? 'sc' : 'turbo']: boost, comp, plugs };
+    assert.ok(torque({ ...was, [id]: was[id] + 1 }) > torque(was) * 1.01, `${id} from ${JSON.stringify({ boost, comp, plugs })}`);
+  }
+});
+
 test('valve float comes from revs alone: none at stock or idle, more with every crank level, eased by springs', () => {
   const { stats, freshLevels, faultLosses } = real;
   const float = (levels, throttle = 1) => {

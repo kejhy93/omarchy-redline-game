@@ -42,7 +42,8 @@ const pct = share => `${share < 0 ? '-' : '+'}${Math.round(Math.abs(share) * 100
 //   hotLine (°C)                     adds to it
 //   redline (rpm), redlineLoss       the first adds to the redline of a one-cylinder engine; then every extra cylinder takes
 //                                    its loss as a share of that sum, so on a long crank +400 rpm gives less than 400
-//   boostHeat, turboTorque, turboHeat, intercooling, redlineTorque   act together in stats() and torqueAt()
+//   boostHeat, turboTorque, turboHeat, intercooling, redlineTorque   act together in stats() and torqueAt(); turboTorque
+//                                    also squeezes the charge harder, which can blow the spark out: see faults.js
 //   gearIncome                       income per engaged gear
 //   faultLoss                        takes this share off the fault the part `fixes`; see faults.js
 // What a part does beyond a number (lag, inertia, knock, sound) stays with the code that does it.
@@ -104,6 +105,7 @@ const UPGRADES = [
   { id: 'coils', group: 'valve', name: 'Coil packs', fixes: 'weakspark', effects: { faultLoss: -0.3 }, desc: e => `${pct(e.faultLoss)} weak spark`, base: 12000, growth: 4, max: 3 },
   { id: 'spark', group: 'valve', key: '0', name: 'Spark advance', effects: { torque: 0.06, heat: -0.04 }, desc: e => `${pct(e.torque)} torque, ${pct(e.heat)} heat`, base: 40, growth: 2.2, max: 5,
     now: (s, parts) => `fires ${sparkAdvance(parts)}° before TDC` },
+  { id: 'plugs', group: 'valve', name: 'Iridium plugs', fixes: 'blowout', effects: { faultLoss: -0.3 }, desc: e => `${pct(e.faultLoss)} blown sparks`, base: 4000, growth: 3, max: 3 },
   // ---- drivetrain: hold the rev and it climbs through the gears; each engaged gear adds to income
   { id: 'gbox', group: 'drive', key: 'K', name: 'Gearbox', effects: { gearIncome: 0.06 }, desc: e => `+1 gear: ${pct(e.gearIncome)} $ per gear while you hold the rev`, base: 4000, growth: 3, max: 4,
     unlock: parts => parts.throttle >= 1, needs: 'Throttle pedal', now: (s, parts, engine) => `${gearCount(parts)}-speed, in ${engine.gear || 'N'}` },

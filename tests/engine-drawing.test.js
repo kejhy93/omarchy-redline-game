@@ -38,10 +38,10 @@ function recordingCanvas() {
 }
 
 // the shapes and the labels drawn for an engine with these parts
-function picture(levels, crankDeg, condition = {}) {
+function picture(levels, crankDeg, condition = {}, misses = []) {
   const parts = { ...freshLevels(), ...levels }, engine = createEngine(() => 0.5), { c, shapes } = recordingCanvas();
   engine.start(parts);
-  const motion = { crankDeg, flow: 0, fanAngle: 0, turboAngle: 0, clock: 0, puffs: [], steam: [], appear: Array(8).fill(1) };
+  const motion = { crankDeg, flow: 0, fanAngle: 0, turboAngle: 0, clock: 0, puffs: [], steam: [], appear: Array(8).fill(1), misses };
   const labels = drawEngine(c, { engine, L: parts, now: { ...engine.conditions(parts), ...condition }, lay: layout(parts), px: n => n / 40, motion });
   return { shapes, labels };
 }
@@ -87,6 +87,22 @@ test('injectors show all the time, and spray on the intake stroke only', () => {
   assert.ok(still > 0);
   assert.ok(added(450) > still);
   for (const crankDeg of [0, 180, 350, 550]) assert.equal(added(crankDeg), still, `at ${crankDeg}°`);
+});
+
+test('a missed firing has no spark and no flame, and the other cylinders keep theirs', () => {
+  for (const spark of [0, 5]) {
+    // after the spark of the first cylinder: what the picture has, lit and missed
+    const at = (after, levels = {}) => [[], [true]].map(misses => picture({ spark, ...levels }, 5 * -spark + after, {}, misses));
+    const added = (lit, missed) => lit.shapes.length - missed.shapes.length;
+    const [justLit, justMissed] = at(10), [lit, missed] = at(60);
+    assert.equal(added(justLit, justMissed), 2, 'the flame and the spark');
+    assert.equal(added(lit, missed), 1, 'the flame');
+    const colour = ({ labels }, name) => labels.find(l => l.text === name).color;
+    assert.notEqual(colour(lit, 'CYL 1'), colour(missed, 'CYL 1'));
+    // two cylinders fire a turn apart: at the second one's spark, a miss in the first changes nothing
+    const [both, first] = at(360 + 10, { cyl: 2 });
+    assert.deepEqual(first, both);
+  }
 });
 
 // a picture's shapes as { path, colour, width }, for a check on where things are or on how they are painted. Fills have no colour here.
