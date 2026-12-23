@@ -1,7 +1,7 @@
 'use strict';
 
-// each part's hotkey becomes a buy action (digits also answer on the numpad)
-for (const { id, key, code } of UPGRADES) ACTIONS[`buy_${id}`] = code ? [code] : /\d/.test(key) ? [`Digit${key}`, `Numpad${key}`] : [`Key${key}`];
+// each part's hotkey becomes a buy action
+for (const u of UPGRADES) ACTIONS[`buy_${u.id}`] = hotkeyCodes(u);
 
 const shopRows = {}, groupHeads = {};    // the page's row for each part and heading for each group, by id
 const fadeFrom = {};                     // when each part was maxed, by id: its row fades out from then
@@ -49,6 +49,7 @@ function buildShop() {
       row.style.setProperty('--g', `var(--${g.color})`);
       row.innerHTML = '<span class="k"></span><span class="n"></span><span class="c"></span><span class="d"></span>';
       row.firstChild.textContent = u.key;
+      row.children[1].append(u.name, document.createElement('b'));      // the level goes in the <b>
       row.onclick = () => buy(i);
       shop.append(row);
     });
@@ -71,7 +72,7 @@ function refreshShop() {
   const now = performance.now(), offers = shopOffers(run, engine), done = [], shown = new Set();
   for (const { part: u, status, affordable, level, price, text, summary } of offers) {
     const row = shopRows[u.id], [, n, c, d] = row.children, maxed = status === 'maxed';
-    n.innerHTML = `${u.name}<b>${level}</b>`;
+    _setText(n.lastChild, level);
     _setText(c, price);
     _setText(d, text);
     row.classList.toggle('locked', status === 'locked' || status === 'excluded');

@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
 const source = ['format.js', 'engine.js', 'upgrades.js', 'run.js', 'offers.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { createRun, memoryStore, createEngine, shopOffers, UPGRADES, GROUPS } = vm.runInNewContext(`${source}\n;({ createRun, memoryStore, createEngine, shopOffers, UPGRADES, GROUPS })`);
+const { createRun, memoryStore, createEngine, shopOffers, UPGRADES, GROUPS, costOf, hotkeyCodes } = vm.runInNewContext(`${source}\n;({ createRun, memoryStore, createEngine, shopOffers, UPGRADES, GROUPS, costOf, hotkeyCodes })`);
 
 function shop(levels = {}, money = 0, rev = 0) {
   const store = memoryStore();
@@ -74,8 +74,9 @@ test('what the shop offers is what buying does', () => {
   const seen = new Set();
   for (const levels of builds) for (const money of [0, 1e12]) for (const { id } of UPGRADES) {
     const { run, offer } = shop(levels, money), part = UPGRADES.find(u => u.id === id), { status, affordable } = offer(id);
-    const refused = run.buy(part).refused;
+    const level = run.parts[id], cost = costOf(part, run.parts), refused = run.buy(part).refused;
     seen.add(status);
+    assert.deepEqual([run.parts[id], run.money], affordable ? [level + 1, money - cost] : [level, money], `${id} at $${money}`);
     assert.equal(refused, { maxed: 'maxed', excluded: 'locked', locked: 'locked', open: affordable ? undefined : 'money' }[status], `${id} at $${money}`);
   }
   assert.equal(seen.size, 4);
@@ -84,6 +85,7 @@ test('what the shop offers is what buying does', () => {
 test('the catalogue cannot be changed, and no two parts share a hotkey', () => {
   for (const u of UPGRADES) assert.ok(Object.isFrozen(u) && (!u.effects || Object.isFrozen(u.effects)), u.id);
   assert.ok(Object.isFrozen(UPGRADES) && GROUPS.every(Object.isFrozen) && Object.isFrozen(GROUPS));
-  assert.equal(new Set(UPGRADES.map(u => u.key)).size, UPGRADES.length);
-  for (const u of UPGRADES) assert.ok(u.code || /^[0-9A-Z]$/.test(u.key), `${u.id}: '${u.key}' needs a code`);
+  const codes = Array.from(UPGRADES, u => [...hotkeyCodes(u)]).flat();
+  assert.deepEqual(codes.filter((code, i) => codes.indexOf(code) !== i), []);
+  for (const code of codes) assert.match(code, /^(Digit\d|Numpad\d|Key[A-Z]|Comma|Period)$/);
 });

@@ -126,6 +126,8 @@ for (const u of UPGRADES) {
 }
 for (const g of GROUPS) Object.freeze(g);
 Object.freeze(GROUPS); Object.freeze(UPGRADES);
+// the key codes a part's hotkey answers to: digits also answer on the numpad
+const hotkeyCodes = ({ key, code }) => code ? [code] : /\d/.test(key) ? [`Digit${key}`, `Numpad${key}`] : [`Key${key}`];
 // the effects of each part that has any, by part id
 const EFFECTS = Object.fromEntries(UPGRADES.filter(u => u.effects).map(u => [u.id, u.effects]));
 // the parts behind each multiplied figure, as [part id, share per level]: gathered once, since the engine asks every step
