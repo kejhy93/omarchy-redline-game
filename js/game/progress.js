@@ -4,7 +4,7 @@
 // what every new run starts with on screen, after a rebuild or a wipe
 function freshRun() {
   score = 0; incomeAvg = 0; rebuildSeen = -1;
-  for (const u of UPGRADES) u.fadeFrom = 0; // a new run starts with no pending shop fade-outs
+  forgetFades();                       // a new run starts with no pending shop fade-outs
   startEngine({ crankScale: 1.6 });    // a freshly built engine cranks a little longer
   showBest();
 }
