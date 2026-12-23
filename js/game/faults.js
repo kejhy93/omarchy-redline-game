@@ -9,7 +9,7 @@ const FAULT_MAX = 0.25;              // the most torque one fault takes, so a bi
 const FAULT_SHOWS_AT = 0.01;         // the loss at which the player is told, and the parts that ease it reach the shop
 
 // how hard the charge is squeezed, in turbo levels: a wastegate lets each one push harder, and a step of compression counts for more
-const cylinderPressure = parts => parts.turbo * (1 + EFFECTS.wg.turboTorque * parts.wg) + parts.sc + 1.5 * parts.comp;
+const cylinderPressure = parts => turboPush(parts) + parts.sc + 1.5 * parts.comp;
 
 // Every fault:
 //   id, name            `name` is what the gauges call it, in one short word

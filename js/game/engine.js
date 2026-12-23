@@ -10,6 +10,8 @@ const AMBIENT = 20;                  // °C of the air, and of a cold engine
 const DERATE_AT = 105;               // °C where the ECU starts pulling power
 // the coolant temperature where the ECU starts pulling power: better fuel takes more heat before it knocks
 const hotLine = parts => DERATE_AT + EFFECTS.race.hotLine * parts.race;
+// how hard the turbo pushes, in levels: a wastegate makes every one of them pull harder
+const turboPush = parts => parts.turbo * (1 + EFFECTS.wg.turboTorque * parts.wg);
 // gearbox: overall ratio per gear (1st = 1). An upshift drops the RPM by the step to the next ratio.
 const GEAR_RATIOS = [0, 1, 0.68, 0.5, 0.4, 0.33, 0.28];
 const gearCount = parts => parts.gbox ? 2 + parts.gbox : 0;
@@ -24,8 +26,7 @@ function stats(parts) {
   const idleRaw = 800 * multiplier('idle', parts);
   // boost heat: the turbo (hotter with a wastegate) or the supercharger, cooled by the intercooler
   const turboHeat = (turbo.boostHeat * parts.turbo * (1 + wg.turboHeat * parts.wg) + sc.boostHeat * parts.sc) * (1 + ic.intercooling * parts.ic);
-  // a wastegate makes every turbo level pull harder
-  const boosted = { ...parts, turbo: parts.turbo * (1 + wg.turboTorque * parts.wg) };
+  const boosted = { ...parts, turbo: turboPush(parts) };
   return {
     tqCyl: 12 * multiplier('torque', boosted),
     redline, redlineRaw, crankLoss, idleRaw, idle: Math.min(redline, idleRaw),

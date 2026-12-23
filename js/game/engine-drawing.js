@@ -9,10 +9,6 @@ const layout = L => {
   return { n, xR, xF, fanR, left: xR - 1 - (fanR ? fanR * 2 + 0.3 : 0.4), right: xF + (L.gbox ? 4.3 : 3.4), top: -8.6, bottom: 3.3 };
 };
 
-// Whether a firing misses, when this share of them does. The steps of the golden ratio spread the misses evenly over the cycles
-// and the cylinders, and the same firing always gives the same answer, so nothing flickers. `firing` counts them from the start.
-const firingMisses = (firing, share) => (((firing * 0.6180339887498949) % 1) + 1) % 1 < share;
-
 // `now`: engine.conditions()
 function render2D(dt, now) {
   const L = run.parts;
@@ -71,7 +67,7 @@ function render2D(dt, now) {
 }
 
 // Draws the engine on `c`, already scaled to the engine's own units (`px` turns screen pixels into them). `motion` holds what the
-// animation has reached: crankDeg, flow, fanAngle, turboAngle, clock, puffs, steam, appear. Returns the labels to paint over it.
+// animation has reached: crankDeg, flow, fanAngle, turboAngle, clock, puffs, steam, appear, misses. Returns the labels to paint over it.
 function drawEngine(c, { engine, L, now, lay, px, motion }) {
   const { rpm, temp, throttle, derate, gear: gearNo } = engine, { crankDeg, flow } = motion;
   const heat = THREE.MathUtils.clamp((temp - 50) / 70, 0, 1);
@@ -97,10 +93,8 @@ function drawEngine(c, { engine, L, now, lay, px, motion }) {
   const fr = L.fly ? 1.4 - Math.min(0.3, 0.03 * L.fly) : 1.45 + Math.min(0.5, 0.05 * L.crank);   // the flywheel
   const order = FIRING_ORDERS[n - 1];
   const phaseOf = i => (((crankDeg - order.indexOf(i) * 720 / n) % 720) + 720) % 720;            // cylinder i in its 720° cycle
-  // whether cylinder i misfires in the cycle that began with its last spark: its spark and its flame stay out
-  const misses = i => firingMisses(Math.floor((crankDeg - order.indexOf(i) * 720 / n + sparkAdvance(L)) / 720) * n + order.indexOf(i), now.misfire);
   const picture = { ...motion, c, px, strokeRect, circle, poly, label, L, now, throttle, derate, gearNo, rpm, heat, fg, line, fill, fill2,
-    coolHot, coolCold, n, end, end2, xR, xF, fanR, bw, rTop, rBot, exCol, pipeCol, collY, tailY, fr, phaseOf, misses };
+    coolHot, coolCold, n, end, end2, xR, xF, fanR, bw, rTop, rBot, exCol, pipeCol, collY, tailY, fr, phaseOf };
   for (const layer of ENGINE_LAYERS) layer(picture);
   return labels;
 }
@@ -337,7 +331,7 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, fg, line, fi
     // bore
     strokeRect(x - bw / 2, -4.5, bw, 3.25, P.background, line, 1.5);
     // combustion: bright on the power stroke
-    const missed = misses(i), burn = missed ? 0 : sinceSpark < 20 ? sinceSpark / 20 : sinceSpark < 140 + adv ? 1 - (sinceSpark - 20) / (120 + adv) : 0;
+    const missed = misses[i], burn = missed ? 0 : sinceSpark < 20 ? sinceSpark / 20 : sinceSpark < 140 + adv ? 1 - (sinceSpark - 20) / (120 + adv) : 0;
     if (burn > 0) {
       const g = c.createLinearGradient(0, -4.5, 0, top);
       g.addColorStop(0, rgba(P.yellow, 0.95 * burn)); g.addColorStop(1, rgba(P.orange, 0.5 * burn));

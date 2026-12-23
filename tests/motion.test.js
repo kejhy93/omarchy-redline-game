@@ -5,11 +5,11 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
 const source = ['engine.js', 'upgrades.js', 'faults.js', 'motion.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { createMotion, freshLevels } = vm.runInNewContext(`const ACTIONS = {};\n${source}\n;({ createMotion, freshLevels })`);
+const { createMotion, freshLevels, FIRING_ORDERS, sparkAdvance } = vm.runInNewContext(`const ACTIONS = {};\n${source}\n;({ createMotion, freshLevels, FIRING_ORDERS, sparkAdvance })`);
 
 const FRAME = 1 / 60, DASH_PERIOD = 0.52;                         // the coolant dashes and gaps in engine-drawing.js
 const build = levels => ({ ...freshLevels(), ...levels });
-const turning = { turning: true, fanSpeed: 0, boiling: 0 };
+const turning = { turning: true, fanSpeed: 0, boiling: 0, misfire: 0 };
 function started(parts, random = () => 0.5) {
   const motion = createMotion(random);
   motion.start(parts);
@@ -109,4 +109,36 @@ test('a new engine starts over: no puffs or steam from the last one', () => {
   // nor does the old crank angle leave a puff behind
   play(motion, fresh, FRAME);
   assert.equal(motion.puffs.length, 0);
+});
+
+// every firing seen halfway through its burn, by cylinder, as [missed, missed, ...]; `share(frame)` is how many miss just then
+function firings(levels, seconds, share) {
+  const parts = build(levels), motion = started(parts), order = FIRING_ORDERS[parts.cyl - 1], seen = order.map(() => new Map());
+  for (let frame = 0; frame < seconds / FRAME; frame++) {
+    motion.advance(FRAME, { rpm: 3000, boost: 0 }, { ...turning, misfire: share(frame) }, parts);
+    order.forEach((cylinder, slot) => {
+      const since = motion.crankDeg - slot * 720 / parts.cyl + sparkAdvance(parts), cycle = Math.floor(since / 720);
+      const answers = seen[cylinder].get(cycle) ?? new Set();
+      seen[cylinder].set(cycle, answers.add(motion.misses[cylinder]));
+    });
+  }
+  return seen;
+}
+
+test('as many firings miss as the share says, in every cylinder, and never two in a row in one', () => {
+  for (const cyl of [1, 3, 5, 8]) for (const spark of [0, 5]) for (const share of [0, 0.02, 0.1, 0.25]) {
+    const about = `${cyl} cylinders, spark ${spark}, ${share}`;
+    for (const cycles of firings({ cyl, spark }, 400, () => share)) {
+      const missed = [...cycles.values()].map(answers => answers.has(true)), count = missed.filter(Boolean).length;
+      assert.ok(cycles.size > 400, `${cycles.size} cycles`);
+      assert.ok(Math.abs(count - share * cycles.size) <= 3, `${count} of ${cycles.size}: ${about}`);
+      assert.ok(!missed.some((miss, i) => miss && missed[i + 1]), about);
+    }
+  }
+});
+
+test('a firing is settled at its spark, however the misfires change while it burns', () => {
+  for (const spark of [0, 5]) for (const cycles of firings({ cyl: 4, spark }, 60, frame => frame % 7 / 7)) {
+    for (const [cycle, answers] of cycles) assert.equal(answers.size, 1, `cycle ${cycle}, spark ${spark}`);
+  }
 });

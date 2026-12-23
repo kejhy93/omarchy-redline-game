@@ -41,7 +41,8 @@ const pct = share => `${share < 0 ? '-' : '+'}${Math.round(Math.abs(share) * 100
 //   hotLine (°C)                     adds to it
 //   redline (rpm), redlineLoss       the first adds to the redline of a one-cylinder engine; then every extra cylinder takes
 //                                    its loss as a share of that sum, so on a long crank +400 rpm gives less than 400
-//   boostHeat, turboTorque, turboHeat, intercooling, redlineTorque   act together in stats() and torqueAt()
+//   boostHeat, turboTorque, turboHeat, intercooling, redlineTorque   act together in stats() and torqueAt(); turboTorque
+//                                    also squeezes the charge harder, which can blow the spark out: see faults.js
 //   gearIncome                       income per engaged gear
 // What a part does beyond a number (lag, inertia, knock, sound) stays with the code that does it.
 //   faultLoss                        takes this share off the fault the part `fixes`; see faults.js

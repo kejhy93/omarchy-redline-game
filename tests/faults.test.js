@@ -113,6 +113,14 @@ test('the spark blows out under boost and compression, harder with the pedal, an
   near(loss({ turbo: 30, plugs: 3 }), real.FAULT_MAX * 0.1, 'three levels of plugs');
 });
 
+test('a turbo engine misfires by as much as the blown sparks cost it', () => {
+  const parts = { ...real.freshLevels(), cyl: 2, throttle: 1, turbo: 6, rad: 30 }, engine = real.createEngine(() => 0.5);
+  engine.start(parts);
+  for (let i = 0; i < 20 * 120; i++) engine.step(1 / 120, parts, { rev: true });
+  assert.ok(engine.losses.blowout > 0.05);
+  assert.ok(engine.conditions(parts).misfire >= engine.losses.blowout - 1e-9);     // other faults may add to it
+});
+
 test('one more level of boost or compression pays off, whatever sparks it blows out', () => {
   const torque = parts => real.stats(parts).tqCyl * (1 - real.faultLosses(parts, { rpm: 5000, top: 1, throttle: 1, temp: 90 }).blowout);
   for (const id of ['turbo', 'sc', 'comp']) for (let boost = 0; boost < 30; boost++) for (let comp = 0; comp < 3; comp++) for (const plugs of [0, 3]) {
