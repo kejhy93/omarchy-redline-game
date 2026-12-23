@@ -137,3 +137,22 @@ test('a higher redline still makes more power, whatever the valves do', () => {
   };
   for (let crank = 0; crank < 60; crank++) assert.ok(power(crank + 1) > power(crank), `level ${crank + 1}`);
 });
+
+test('the valves are seen and heard floating at the RPM on show, whatever the gear', () => {
+  const { createEngine, freshLevels } = real, cooled = { throttle: 1, rad: 40, fan: 30, pump: 30, oil: 30 };
+  const watch = (levels, seconds, each) => {
+    const parts = { ...freshLevels(), ...cooled, ...levels }, engine = createEngine(() => 0.5);
+    engine.start(parts);
+    for (let i = 0; i < (seconds + 20) * 120; i++) {
+      engine.step(1 / 120, parts, { rev: i > 20 * 120 });
+      each(engine, engine.conditions(parts).valveFloat, i / 120 - 20);
+    }
+    return engine.conditions(parts).valveFloat;
+  };
+  let floated = 0;
+  const bare = watch({ crank: 20 }, 40, (engine, float, revving) => { if (engine.cranking || revving < 0) assert.equal(float, 0); });
+  const eased = watch({ crank: 20, springs: 2 }, 40, () => {});
+  assert.ok(bare > 0.3 && eased > 0 && eased < bare / 2, `${bare}, then ${eased} with springs`);
+  watch({ crank: 12, gbox: 4 }, 60, (engine, float) => { if (float > 0) { floated++; assert.ok(engine.rpm > 5500, `${float} at ${engine.rpm} rpm`); } });
+  assert.ok(floated > 100);
+});

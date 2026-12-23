@@ -11,8 +11,8 @@ const STUBS = `const ACTIONS = {};
   const THREE = { MathUtils: { clamp: (x, lo, hi) => Math.max(lo, Math.min(hi, x)) } };
   Math.random = () => 0.5;`;
 const source = ['engine.js', 'upgrades.js', 'faults.js', 'colors.js', 'engine-drawing.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { drawEngine, layout, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy } =
-  vm.runInNewContext(`${STUBS}\n${source}\n;({ drawEngine, layout, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy })`);
+const { drawEngine, layout, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE } =
+  vm.runInNewContext(`${STUBS}\n${source}\n;({ drawEngine, layout, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE })`);
 
 // A canvas that notes each fill and stroke it is asked for, with the path, the transform and the style it had then. Paint nobody
 // could see, at zero opacity, is left out. What covers what is not checked: that needs real pixels, so a browser.
@@ -89,9 +89,26 @@ test('injectors show all the time, and spray on the intake stroke only', () => {
   for (const crankDeg of [0, 180, 350, 550]) assert.equal(added(crankDeg), still, `at ${crankDeg}°`);
 });
 
-test('floating valves bounce after closing, and every level of springs looks different', () => {
-  const shapes = (levels, crankDeg, valveFloat) => JSON.stringify(picture(levels, crankDeg, { valveFloat }).shapes);
-  assert.notEqual(shapes({}, 400, 0.5), shapes({}, 400, 0));            // the exhaust valve has just closed
-  const levels = [0, 1, 2, 3].map(springs => shapes({ springs }, 400, 0));
-  assert.equal(new Set(levels).size, 4);
+// a picture's shapes as { path, colour, width }, for a check on where things are or on how they are painted. Fills have no colour here.
+const painted = (levels, crankDeg, valveFloat) => picture(levels, crankDeg, { valveFloat }).shapes.map(shape => {
+  const [name, args, path, moved, style] = JSON.parse(shape);
+  return { path: JSON.stringify([name, args, path, moved]), colour: name.startsWith('stroke') ? style.strokeStyle : null, width: style.lineWidth };
+});
+
+test('floating valves bounce after closing, and glow red while seated valves do not', () => {
+  const missing = (from, others) => from.filter(a => !others.some(b => b.path === a.path));
+  // the exhaust valve has just closed, then a moment when neither valve is near closing
+  assert.equal(missing(painted({}, 400, 0), painted({}, 400, 0.5)).length, 1);      // that valve has moved off its seat
+  assert.equal(missing(painted({}, 100, 0), painted({}, 100, 0.5)).length, 0);
+  const glow = valveFloat => painted({}, 100, valveFloat).filter(s => s.colour === rgba(PALETTE.red, 0.8 * valveFloat));
+  assert.equal(glow(0.5).length, 2);
+  assert.equal(glow(0).length, 0);
+});
+
+test('every level of springs has more turns, and the last has titanium retainers', () => {
+  const levels = [0, 1, 2, 3].map(springs => painted({ springs }, 400, 0));
+  assert.equal(new Set(levels.map(shapes => JSON.stringify(shapes.map(s => s.path)))).size, 4);
+  const retainers = shapes => shapes.filter(s => s.colour === PALETTE.accent && s.width === 3 / 40).length;
+  const added = levels.map(shapes => retainers(shapes) - retainers(levels[0]));   // the flywheel's spokes look the same
+  assert.deepEqual(added, [0, 0, 0, 2]);
 });

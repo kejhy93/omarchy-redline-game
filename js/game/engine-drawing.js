@@ -344,11 +344,12 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, lin
     // valves: exhaust opens 180–360, intake 360–540
     const ov = valveOverlap(L) / 2;                                   // exhaust closes late, intake opens early
     const lift = (start, len) => { const t = (((phase - start) % 720) + 720) % 720; return t < len ? Math.sin(t / len * Math.PI) * 0.32 : bounce(t - len); };
-    // floating valves come off the cam: they bounce twice on their seats after closing, and redden
+    // floating valves come off the cam: they bounce twice on their seats after closing, and glow red
     const bounce = late => late < 160 ? Math.abs(Math.sin(late / 80 * Math.PI)) * 0.24 * now.valveFloat * (1 - late / 160) : 0;
     const exLift = lift(180 - ov, 180 + 2 * ov), inLift = lift(360 - ov, 180 + 2 * ov);
     for (const [vx, lift, col] of [[x - bw * 0.27, inLift, P.cyan], [x + bw * 0.27, exLift, P.orange]]) {
-      c.strokeStyle = mix(col, P.red, 0.8 * now.valveFloat); c.lineWidth = px(2.5); c.beginPath();
+      if (now.valveFloat > 0) poly([[vx, -6.25 + lift], [vx, -4.62 + lift]], rgba(P.red, 0.8 * now.valveFloat), px(9));
+      c.strokeStyle = col; c.lineWidth = px(2.5); c.beginPath();
       c.moveTo(vx, -6.25 + lift); c.lineTo(vx, -4.62 + lift);
       c.moveTo(vx - 0.26, -4.6 + lift); c.lineTo(vx + 0.26, -4.6 + lift);
       c.stroke();
