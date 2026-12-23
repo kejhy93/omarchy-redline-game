@@ -136,8 +136,6 @@ function multiplier(figure, parts) {
   for (const [id, amount] of MULTIPLIERS[figure]) x *= 1 + amount * parts[id];
   return x;
 }
-// income bonus per engaged gear while revving: road speed is money
-const gearBonus = parts => EFFECTS.gbox.gearIncome + EFFECTS.scg.gearIncome * parts.scg;
 const freshLevels = () => Object.fromEntries(UPGRADES.map(u => [u.id, u.id === 'cyl' ? 1 : 0]));
 // the buying rules for a part, given the levels already fitted
 const isMaxed = (u, parts) => u.max !== undefined && parts[u.id] >= u.max;

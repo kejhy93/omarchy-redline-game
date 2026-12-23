@@ -40,7 +40,7 @@ function draw(dt) {
   texture.needsUpdate = true;
 
   _setText($('money'), '$' + fmt(run.money));
-  _setText($('rate'), `$${fmt(income)} / s${run.knowhow ? `  ·  ×${run.bonus.toFixed(1)} know-how` : ''}`);
+  _setText($('rate'), `$${fmt(income.rate)} / s${run.knowhow ? `  ·  ×${run.bonus.toFixed(1)} know-how` : ''}`);
   _setText($('sound-btn'), _muted ? 'OFF' : 'ON');
   const rev = $('rev');
   rev.classList.toggle('locked', !L.throttle);

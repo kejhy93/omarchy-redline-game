@@ -4,7 +4,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
-const source = ['engine.js', 'upgrades.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
+const source = ['engine.js', 'upgrades.js', 'income.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
 const { UPGRADES, freshLevels, stats, torqueAt, hotLine, gearBonus, pct } = vm.runInNewContext(`const ACTIONS = {};\n${source}\n;({ UPGRADES, freshLevels, stats, torqueAt, hotLine, gearBonus, pct })`);
 
 const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-9, `${message}: ${actual}, not ${expected}`);
@@ -23,7 +23,7 @@ const SHOWS = {
   intercooling: (was, is) => stats(is).turboHeat / stats(was).turboHeat - 1,
   turboHeat: (was, is) => stats(is).turboHeat / stats(was).turboHeat - 1,
   turboTorque: (was, is) => (stats(is).tqCyl / base.tqCyl - 1) / (stats(was).tqCyl / base.tqCyl - 1) - 1,
-  gearIncome: (was, is) => was.gbox ? gearBonus(is) - gearBonus(was) : gearBonus(is),
+  gearIncome: (was, is) => gearBonus(is, 1) - (was.gbox ? gearBonus(was, 1) : 0),
 };
 const base = stats(freshLevels());
 const NEEDS = { wg: { turbo: 1 }, ic: { turbo: 1 }, scg: { gbox: 2 } };       // parts that act on another one
