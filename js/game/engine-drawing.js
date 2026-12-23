@@ -315,6 +315,8 @@ function drawBlock({ c, strokeRect, line, fill, coolHot, coolCold, n, end }) {
   c.fillRect(-S / 2 + 0.1, -4.5, end + S - 0.2, 0.12);
 }
 
+// how strongly floating valves glow, 0 to 1: it can be seen by the time the player is told of the fault, then grows
+const floatGlow = float => 0.25 * Math.min(1, float * FAULT_MAX / FAULT_SHOWS_AT) + 0.55 * float;
 // bore, head, valves, cams, spark, piston, rod and crank web of each one
 function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, line, fill2, n, bw, phaseOf, clock, appear }) {
   const base = 0.22 - 0.01 * Math.min(L.cam, 6);      // a sport cam's base circle is smaller, so its lobe lifts more
@@ -348,7 +350,7 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, lin
     const bounce = late => late < 160 ? Math.abs(Math.sin(late / 80 * Math.PI)) * 0.24 * now.valveFloat * (1 - late / 160) : 0;
     const exLift = lift(180 - ov, 180 + 2 * ov), inLift = lift(360 - ov, 180 + 2 * ov);
     for (const [vx, lift, col] of [[x - bw * 0.27, inLift, P.cyan], [x + bw * 0.27, exLift, P.orange]]) {
-      if (now.valveFloat > 0) poly([[vx, -6.25 + lift], [vx, -4.62 + lift]], rgba(P.red, 0.8 * now.valveFloat), px(9));
+      if (now.valveFloat > 0) poly([[vx, -6.25 + lift], [vx, -4.62 + lift]], rgba(P.red, floatGlow(now.valveFloat)), px(9));
       c.strokeStyle = col; c.lineWidth = px(2.5); c.beginPath();
       c.moveTo(vx, -6.25 + lift); c.lineTo(vx, -4.62 + lift);
       c.moveTo(vx - 0.26, -4.6 + lift); c.lineTo(vx + 0.26, -4.6 + lift);

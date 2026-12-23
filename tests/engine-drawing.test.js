@@ -11,8 +11,8 @@ const STUBS = `const ACTIONS = {};
   const THREE = { MathUtils: { clamp: (x, lo, hi) => Math.max(lo, Math.min(hi, x)) } };
   Math.random = () => 0.5;`;
 const source = ['engine.js', 'upgrades.js', 'faults.js', 'colors.js', 'engine-drawing.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { drawEngine, layout, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE } =
-  vm.runInNewContext(`${STUBS}\n${source}\n;({ drawEngine, layout, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE })`);
+const { drawEngine, layout, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX } =
+  vm.runInNewContext(`${STUBS}\n${source}\n;({ drawEngine, layout, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX })`);
 
 // A canvas that notes each fill and stroke it is asked for, with the path, the transform and the style it had then. Paint nobody
 // could see, at zero opacity, is left out. What covers what is not checked: that needs real pixels, so a browser.
@@ -100,9 +100,11 @@ test('floating valves bounce after closing, and glow red while seated valves do 
   // the exhaust valve has just closed, then a moment when neither valve is near closing
   assert.equal(missing(painted({}, 400, 0), painted({}, 400, 0.5)).length, 1);      // that valve has moved off its seat
   assert.equal(missing(painted({}, 100, 0), painted({}, 100, 0.5)).length, 0);
-  const glow = valveFloat => painted({}, 100, valveFloat).filter(s => s.colour === rgba(PALETTE.red, 0.8 * valveFloat));
+  const glow = valveFloat => painted({}, 100, valveFloat).filter(s => s.colour === rgba(PALETTE.red, floatGlow(valveFloat)));
   assert.equal(glow(0.5).length, 2);
   assert.equal(glow(0).length, 0);
+  assert.ok(floatGlow(FAULT_SHOWS_AT / FAULT_MAX) > 0.25);             // plain to see as soon as the player is told
+  assert.ok(floatGlow(1) > floatGlow(0.5) && floatGlow(1) <= 1);
 });
 
 test('every level of springs has more turns, and the last has titanium retainers', () => {

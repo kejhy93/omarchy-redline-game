@@ -14,8 +14,9 @@ const FAULT_SHOWS_AT = 0.01;         // the loss at which the player is told, an
 //   misfires            true if it makes the engine drop firings, which is heard: see conditions() in engine.js
 //   strain(parts, at)   the share of torque it would take with nothing fitted against it: 0 or less for none, and
 //                       FAULT_MAX is the limit. `at` is what the engine is doing: { rpm, top, throttle, temp }, where `top` is
-//                       the RPM as a share of the redline. These are free of feel, so a fault never makes feel move money;
-//                       that is why the boost, which follows the RPM you see, is not among them.
+//                       the RPM as a share of the redline. For the torque these are free of feel, so a fault never makes feel move
+//                       money; that is why the boost, which follows the RPM you see, is not among them. conditions() may
+//                       also ask with the RPM you see, but only for show.
 // The loss is steady and never random: 8% of firings missed is 8% less torque.
 const FLOAT_FROM = 5500, FLOAT_SPAN = 26000;   // rpm; 1% of the torque for every 260 rpm past it, so the limit is at 12000
 const FAULTS = [
