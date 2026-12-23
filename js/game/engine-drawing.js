@@ -128,15 +128,50 @@ function render2D(dt) {
 
   // ---- exhaust: manifold over the heads into the collector, then turbo or tailpipe
   const exCol = mix(fg, P.orange, 0.35 + heat * 0.5), collY = -7.5, tailY = L.turbo ? -6.8 : collY;
+  // headers: thinner tubular primaries, red, with a bright weld seam; the type shows in the label
+  const pipeCol = mix(P.background, exCol, 0.6), hdrCol = mix(P.background, mix(exCol, P.red, 0.6), 0.75);
   for (let i = 0; i < n; i++) {
     c.globalAlpha = appear[i];
-    const x = i * S;
-    poly([[x + bw * 0.3, -5.5], [x + 1.3, -5.9], [x + 1.3, collY]], mix(P.background, exCol, 0.6), 0.34);
+    const x = i * S, prim = [[x + bw * 0.3, -5.5], [x + 1.3, -5.9], [x + 1.3, collY]];
+    if (L.hdr) { poly(prim, hdrCol, 0.26); poly(prim, rgba(P.red, 0.7), 0.06); }
+    else poly(prim, pipeCol, 0.34);
   }
   c.globalAlpha = 1;
+  if (L.hdr) label(HEADER_TYPES[L.hdr].toUpperCase(), end / 2 + 1.8, collY - 0.45, P.red, 10);
   const tailStart = L.turbo ? xF + 0.95 : xF + 0.2;
-  poly([[1.3, collY], [L.turbo ? xF : xF + 0.2, collY], ...(L.turbo ? [[xF, tailY]] : [])], mix(P.background, exCol, 0.6), 0.4);
-  poly([[tailStart, tailY], [xF + 2.6, tailY]], mix(P.background, exCol, 0.6), 0.4);
+  poly([[1.3, collY], [L.turbo ? xF : xF + 0.2, collY], ...(L.turbo ? [[xF, tailY]] : [])], pipeCol, 0.4);
+  poly([[tailStart, tailY], [xF + 2.6, tailY]], L.pipes ? mix(P.background, mix(exCol, P.red, 0.4), 0.8) : pipeCol, 0.4);
+  // catalytic converter, then the muffler, on the tailpipe
+  const catX = xF + 1.35, mufX = xF + 2.2;
+  if (L.cat) {
+    c.setLineDash([0.12, 0.1]); strokeRect(catX - 0.3, tailY - 0.28, 0.6, 0.56, null, rgba(P.red, 0.8), 1.2); c.setLineDash([]);
+    label('CAT DELETE', catX, tailY - 0.55, P.red, 9);
+  } else {
+    c.beginPath(); c.roundRect(catX - 0.3, tailY - 0.28, 0.6, 0.56, 0.12); c.fillStyle = fill2; c.fill(); c.strokeStyle = line; c.lineWidth = px(1.5); c.stroke();
+    c.strokeStyle = rgba(fg, 0.4); c.lineWidth = px(1); c.beginPath();
+    for (const dx of [-0.15, 0, 0.15]) { c.moveTo(catX + dx, tailY - 0.2); c.lineTo(catX + dx, tailY + 0.2); }
+    c.stroke();
+  }
+  if (L.pipes) label('STRAIGHT PIPES', mufX, tailY + 0.6, P.red, 9);
+  else {
+    const mh = L.muf ? 0.5 : 0.75;
+    c.beginPath(); c.roundRect(mufX - 0.32, tailY - mh / 2, 0.64, mh, 0.2); c.fillStyle = fill2; c.fill();
+    c.strokeStyle = L.muf ? mix(line, P.red, 0.5) : line; c.lineWidth = px(1.5); c.stroke();
+    if (L.muf) {
+      // a perforated straight-through core
+      c.strokeStyle = rgba(P.red, 0.6); c.lineWidth = px(1); c.setLineDash([0.04, 0.06]); c.beginPath();
+      c.moveTo(mufX - 0.3, tailY); c.lineTo(mufX + 0.3, tailY); c.stroke(); c.setLineDash([]);
+      label('FREE-FLOW', mufX, tailY + 0.6, P.red, 9);
+    }
+  }
+  // wastegate on the collector before the turbo, venting through a screamer pipe
+  if (L.wg && L.turbo) {
+    const wx = xF - 1.4, open = THREE.MathUtils.clamp((boost - 0.75) / 0.25, 0, 1);
+    poly([[wx, collY], [wx, collY - 0.75]], pipeCol, 0.16);
+    circle(wx, collY, 0.2, fill2, open > 0 ? P.magenta : line, 1.5);
+    if (open > 0) for (let k = 0; k < 3; k++) circle(wx + (Math.random() - 0.5) * 0.15, collY - 0.85 - k * 0.18, 0.05 + 0.05 * k, rgba(fg, 0.3 * open));
+    label(`WG ${L.wg}`, wx, collY + 0.42, P.magenta, 9);
+  }
   for (const p of puffs) circle(xF + 2.7 + p.x, tailY + p.y, 0.1 + p.life * 0.3, rgba(LIGHT ? P.muted : fg, 0.3 * (1 - p.life / p.max) ** 2));
   if (L.turbo) {
     // turbo snail: volute spiral and a fast impeller
@@ -149,11 +184,40 @@ function render2D(dt) {
     c.stroke();
     label(`TURBO LV ${L.turbo}`, xF, tailY - 1.25, P.magenta);
   }
-  // intercooler: the turbo's hot charge air drops through it into the intake over the last head
+  // supercharger: a belt-driven blower over the flywheel, two lobed rotors turning with the crank
+  const end2 = (n - 1) * S + S / 2;
+  if (L.sc) {
+    const sx = xF - 0.1, sy = -3.8, type = SC_TYPES.indexOf(scType(L.sc));
+    poly([[sx - 0.35, sy + 0.45], [xF - 0.42, 0]], rgba(fg, 0.6), 0.06);
+    poly([[sx + 0.35, sy + 0.45], [xF + 0.42, 0]], rgba(fg, 0.6), 0.06);
+    circle(xF, 0, 0.45, null, rgba(fg, 0.6), 1.2);
+    if (!L.ic) poly([[sx, sy - 0.45], [sx, -4.7], [end2 + 0.1, -4.7]], mix(P.background, P.magenta, 0.55), 0.22);
+    if (type === 2) {
+      // centrifugal: a small snail like the turbo's
+      c.beginPath();
+      for (let a = 0; a <= Math.PI * 2.1; a += 0.1) { const r = 0.32 + a * 0.04; c.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r); }
+      c.fillStyle = rgba(P.magenta, 0.12); c.fill(); c.strokeStyle = P.magenta; c.lineWidth = px(2); c.stroke();
+      c.strokeStyle = mix(P.magenta, fg, 0.3); c.lineWidth = px(1.2); c.beginPath();
+      for (let i = 0; i < 6; i++) { const a = crankDeg * 0.05 + i * Math.PI / 3; c.moveTo(sx, sy); c.lineTo(sx + Math.cos(a) * 0.28, sy + Math.sin(a) * 0.28); }
+      c.stroke();
+    } else {
+      c.beginPath(); c.roundRect(sx - 0.65, sy - 0.45, 1.3, 0.9, 0.2);
+      c.fillStyle = rgba(P.magenta, 0.12); c.fill(); c.strokeStyle = P.magenta; c.lineWidth = px(2); c.stroke();
+      const lobes = type === 1 ? 4 : 3, rot = crankDeg * Math.PI / 180 * 1.5;
+      for (const [rx, dir] of [[sx - 0.3, 1], [sx + 0.3, -1]]) {
+        c.strokeStyle = mix(P.magenta, fg, 0.3); c.lineWidth = px(1.3); c.beginPath();
+        for (let i = 0; i < lobes; i++) { const a = dir * rot + i * Math.PI * 2 / lobes; c.moveTo(rx, sy); c.lineTo(rx + Math.cos(a) * 0.26, sy + Math.sin(a) * 0.26); }
+        c.stroke();
+        circle(rx, sy, 0.06, fg);
+      }
+    }
+    label(`${scType(L.sc).toUpperCase()} SC LV ${L.sc}`, sx, sy + 0.8, P.magenta, 10);
+  }
+  // intercooler: the hot charge air drops through it into the intake over the last head
   if (L.ic) {
-    const ix = xF + 0.9, iy = -5.7, iw = 1.7, ih = 1.3, end2 = (n - 1) * S + S / 2;
+    const ix = xF + 0.9, iy = -5.7, iw = 1.7, ih = 1.3;
     const charge = mix(P.magenta, P.cyan, 0.6);
-    poly([[xF + 0.55, tailY + 0.5], [xF + 0.55, iy + 0.3], [ix, iy + 0.3]], mix(P.background, P.magenta, 0.55), 0.22);
+    poly(L.sc ? [[xF + 0.55, -3.8], [xF + 0.7, -3.8], [xF + 0.7, iy + 0.3], [ix, iy + 0.3]] : [[xF + 0.55, tailY + 0.5], [xF + 0.55, iy + 0.3], [ix, iy + 0.3]], mix(P.background, P.magenta, 0.55), 0.22);
     poly([[ix, iy + ih - 0.3], [end2 + 0.1, iy + ih - 0.3]], mix(P.background, charge, 0.55), 0.22);
     const g = c.createLinearGradient(ix, 0, ix + iw, 0);
     g.addColorStop(0, rgba(P.magenta, 0.25)); g.addColorStop(1, rgba(P.cyan, 0.25));
@@ -162,7 +226,15 @@ function render2D(dt) {
     const finsIC = 4 + 3 * L.ic;
     for (let i = 1; i < finsIC; i++) { const x = ix + iw * i / finsIC; c.moveTo(x, iy + 0.08); c.lineTo(x, iy + ih - 0.08); }
     c.stroke();
-    label(`INTERCOOLER LV ${L.ic}`, ix + iw / 2, iy + ih + 0.45, mix(P.cyan, P.magenta, 0.3));
+    label(`INTERCOOLER LV ${L.ic}`, ix + iw / 2, L.sc ? iy - 0.35 : iy + ih + 0.45, mix(P.cyan, P.magenta, 0.3));
+  }
+  // blow-off valve on the turbo outlet
+  if (L.bov && L.turbo) {
+    const bx = xF + 0.55, by = tailY + 0.85;
+    if (!L.ic) poly([[bx, tailY + 0.5], [bx, by]], mix(P.background, P.magenta, 0.55), 0.22);
+    strokeRect(bx - 0.16, by - 0.15, 0.32, 0.3, fill2, P.magenta, 1.5);
+    poly([[bx + 0.16, by], [bx + 0.32, by - 0.12]], P.magenta, 0.06);
+    label('BOV', bx + 0.62, by, P.magenta, 9);
   }
 
   // ---- engine block, heads, cams
@@ -223,6 +295,11 @@ function render2D(dt) {
     }
     // piston, rings, wrist pin
     const pw = bw - 0.1;
+    if (L.comp) {
+      // higher compression: a domed crown
+      c.beginPath(); c.ellipse(x, top, pw * 0.36, 0.06 + 0.05 * L.comp, 0, Math.PI, 0);
+      c.fillStyle = mix(P.background, P.accent, LIGHT ? 0.3 : 0.35); c.fill(); c.strokeStyle = P.accent; c.lineWidth = px(1.5); c.stroke();
+    }
     strokeRect(x - pw / 2, top, pw, 1.1, mix(P.background, P.accent, LIGHT ? 0.3 : 0.35), P.accent, 2);
     c.strokeStyle = rgba(P.accent, 0.8); c.lineWidth = px(1.2); c.beginPath();
     for (const dy of [0.14, 0.26, 0.38]) { c.moveTo(x - pw / 2, top + dy); c.lineTo(x + pw / 2, top + dy); }
@@ -252,11 +329,12 @@ function render2D(dt) {
   c.beginPath();
   for (let x = -S / 2 + 0.45; x <= end + S / 2 - 0.45; x += 0.1) c.lineTo(x, 1.9 + Math.sin(x * 3 + clock * 4) * 0.04 * Math.min(1, rpm / 800));
   c.strokeStyle = rgba(P.yellow, 0.7); c.lineWidth = px(1.5); c.stroke();
+  if (L.comp) label(`COMPRESSION ${(9.5 + L.comp).toFixed(1)}:1`, end / 2, 2.15, P.muted, 9);
   // crankshaft main line through to the flywheel
   poly([[-S / 2 - 0.25, 0], [xF, 0]], mix(fg, P.background, 0.2), 0.18);
 
-  // flywheel: bigger with the forged crank
-  const fr = 1.45 + Math.min(0.5, 0.05 * L.crank), rot = crankDeg * Math.PI / 180;
+  // flywheel: bigger with the forged crank, smaller and drilled when it's the light one
+  const fr = L.fly ? 1.4 - Math.min(0.3, 0.03 * L.fly) : 1.45 + Math.min(0.5, 0.05 * L.crank), rot = crankDeg * Math.PI / 180;
   circle(xF, 0, fr, fill2, fg, 2.5);
   c.strokeStyle = rgba(fg, 0.7); c.lineWidth = px(1.2); c.beginPath();
   for (let i = 0; i < 40; i++) { const a = rot + i * Math.PI / 20; c.moveTo(xF + Math.cos(a) * fr, Math.sin(a) * fr); c.lineTo(xF + Math.cos(a) * (fr - 0.14), Math.sin(a) * (fr - 0.14)); }
@@ -265,11 +343,49 @@ function render2D(dt) {
   for (let i = 0; i < 5; i++) { const a = rot + i * Math.PI * 2 / 5; c.moveTo(xF + Math.cos(a) * 0.3, Math.sin(a) * 0.3); c.lineTo(xF + Math.cos(a) * (fr - 0.3), Math.sin(a) * (fr - 0.3)); }
   c.stroke();
   circle(xF, 0, fr - 0.3, null, rgba(fg, 0.5), 1);
+  if (L.fly) for (let i = 0; i < 5; i++) {
+    const a = rot + (i + 0.5) * Math.PI * 2 / 5;
+    circle(xF + Math.cos(a) * fr * 0.6, Math.sin(a) * fr * 0.6, 0.2, P.background, rgba(fg, 0.6), 1);
+  }
   circle(xF, 0, 0.3, fg);
-  label(`FLYWHEEL${L.crank ? ' LV ' + L.crank : ''}`, xF, fr + 0.6);
+  label(L.fly ? `LIGHT FLYWHEEL LV ${L.fly}` : `FLYWHEEL${L.crank ? ' LV ' + L.crank : ''}`, xF, fr + 0.6, L.fly ? P.accent : P.muted);
 
-  // throttle body: lights up when revving
-  if (L.throttle) {
+  // fuel rail along the cam cover, coloured by the fuel in it
+  if (L.race) {
+    const fuelCol = [fg, P.yellow, P.green, P.blue][L.race];
+    poly([[-S / 2 + 0.3, -7.2], [end + S / 2 - 0.5, -7.2]], rgba(fuelCol, 0.85), 0.09);
+    label(FUEL_TYPES[L.race].toUpperCase(), -S / 2 - 0.15, -7.2, fuelCol, 9, 'right');
+  }
+  // cold air intake: a cone filter out past the block, piped to the throttle
+  if (L.cai) {
+    const ax2 = -S / 2 - 0.9, ay2 = -7.6;
+    poly([[ax2 + 0.1, ay2], [L.itb ? -1.0 : -S / 2 + 0.3, ay2]], mix(P.background, P.cyan, 0.5), 0.26);
+    c.beginPath(); c.moveTo(ax2 + 0.15, ay2 - 0.22); c.lineTo(ax2 - 0.75, ay2 - 0.4); c.lineTo(ax2 - 0.75, ay2 + 0.4); c.lineTo(ax2 + 0.15, ay2 + 0.22); c.closePath();
+    c.fillStyle = rgba(P.cyan, 0.15); c.fill(); c.strokeStyle = mix(fg, P.cyan, 0.5); c.lineWidth = px(1.5); c.stroke();
+    c.strokeStyle = rgba(fg, 0.45); c.lineWidth = px(1); c.beginPath();
+    for (let i = 1; i < 3 + L.cai * 2; i++) { const t2 = i / (3 + L.cai * 2), xx = ax2 + 0.15 - 0.9 * t2, hh = 0.22 + 0.18 * t2; c.moveTo(xx, ay2 - hh); c.lineTo(xx, ay2 + hh); }
+    c.stroke();
+    label(`COLD AIR LV ${L.cai}`, ax2 - 0.3, ay2 - 0.7, P.muted, 9);
+  }
+  // individual throttle bodies: one butterfly per cylinder, velocity stack trumpets on top
+  if (L.itb) {
+    const stackLen = L.stack ? 0.2 + 0.15 * L.stack : 0, iy2 = -7.6;
+    for (let i = 0; i < n; i++) {
+      c.globalAlpha = appear[i];
+      const tx = i * S - 0.75;
+      if (stackLen) {
+        c.beginPath(); c.moveTo(tx - 0.2, iy2 - 0.22); c.quadraticCurveTo(tx - 0.2, iy2 - 0.22 - stackLen, tx - 0.36, iy2 - 0.28 - stackLen);
+        c.moveTo(tx + 0.2, iy2 - 0.22); c.quadraticCurveTo(tx + 0.2, iy2 - 0.22 - stackLen, tx + 0.36, iy2 - 0.28 - stackLen);
+        c.strokeStyle = mix(fg, P.orange, 0.5); c.lineWidth = px(2); c.stroke();
+      }
+      c.strokeStyle = mix(fg, P.green, throttle); c.lineWidth = px(2);
+      c.beginPath(); c.arc(tx, iy2, 0.22, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); const ta = Math.PI / 2 - throttle * Math.PI / 2.2; c.moveTo(tx - Math.cos(ta) * 0.22, iy2 - Math.sin(ta) * 0.22); c.lineTo(tx + Math.cos(ta) * 0.22, iy2 + Math.sin(ta) * 0.22); c.stroke();
+    }
+    c.globalAlpha = 1;
+    label(L.stack ? `ITB + STACKS LV ${L.stack}` : 'ITB', -0.75, iy2 - 0.5 - stackLen, throttle > 0.1 ? P.green : P.muted, 10);
+  } else if (L.throttle) {
+    // throttle body: lights up when revving
     const tx = -S / 2 + 0.6, ty = -7.6;
     c.strokeStyle = mix(fg, P.green, throttle); c.lineWidth = px(2);
     c.beginPath(); c.arc(tx, ty, 0.3, 0, Math.PI * 2); c.stroke();
@@ -299,7 +415,7 @@ function render2D(dt) {
   }
 
   // overheat banner
-  if (temp > DERATE_AT && Math.floor(clock * 2.5) % 2 === 0) {
+  if (temp > hotLine() && Math.floor(clock * 2.5) % 2 === 0) {
     const [sx] = toScreen((vl + vr) / 2, 0);
     c.font = `bold ${Math.round(20 * DPR)}px ui-monospace, monospace`;
     c.textAlign = 'center'; c.fillStyle = P.red;

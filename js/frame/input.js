@@ -3,7 +3,8 @@
 // Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
 // frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
 const ACTIONS = {
-  left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
+  // arrows only: W A S D are part hotkeys (the game has no movement), so a held key never repeats into a buy
+  left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
   action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
   rebuild: ['KeyR'], settings: ['KeyO'],
   // buy_<part> actions are added from each part's hotkey in js/game/upgrades.js

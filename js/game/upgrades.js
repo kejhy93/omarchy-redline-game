@@ -16,19 +16,33 @@ const GROUPS = [
   { id: 'block', name: 'BLOCK', color: 'accent' },
   { id: 'fuel', name: 'FUEL & AIR', color: 'orange' },
   { id: 'valve', name: 'VALVETRAIN', color: 'yellow' },
+  { id: 'induct', name: 'INDUCTION', color: 'magenta' },
+  { id: 'exhaust', name: 'EXHAUST', color: 'red' },
   { id: 'cool', name: 'COOLING', color: 'cyan' },
 ];
+// the coolant temperature where the ECU starts pulling power: better fuel takes more heat before it knocks
+const hotLine = () => DERATE_AT + 3 * (L.race || 0);
+const SC_TYPES = ['Roots', 'Twin-screw', 'Centrifugal'];
+const scType = lv => SC_TYPES[lv >= 6 ? 2 : lv >= 3 ? 1 : 0];
+const HEADER_TYPES = ['cast manifold', '4-1 headers', 'tri-Y headers', 'equal-length headers'];
+const FUEL_TYPES = ['pump 91', 'pump 98', 'E85', 'race fuel'];
 
 // The parts, in shop order. Every one is a physical piece that shows up in the drawing. `key` is its fixed
-// hotkey: digits for the engine, the bottom letter row (Z…N) for cooling. Saves are keyed by id, so order is free.
+// hotkey: digits for the first engine parts, the bottom letter row (Z…N) for cooling, the top row (W E T Y U I) for the
+// later block and fuel parts, and the home row (A…J) for induction and exhaust. Saves are keyed by id, so order is free.
+// `excludes` names a part that can't be fitted alongside this one in the same run.
 const UPGRADES = [
   // ---- block
   { id: 'cyl', group: 'block', key: '1', name: 'Cylinder', desc: 'Bolt on another piston: longer crank, -6% redline', base: 150, growth: 10, max: 8,
     now: s => `${L.cyl} of 8 cylinders` + (L.cyl > 1 ? `, redline -${Math.round((1 - s.crankLoss) * 100)}%` : '') },
   { id: 'bore', group: 'block', key: '2', name: 'Wider bore', desc: '+25% torque per piston', base: 10, growth: 1.18, perPiston: true,
     now: s => `${fmt(s.tqCyl)} Nm per piston` },
-  { id: 'crank', group: 'block', key: '3', name: 'Forged crank', desc: '+400 RPM redline, heavier flywheel', base: 100, growth: 1.25,
+  { id: 'crank', group: 'block', key: '3', name: 'Forged crank', desc: '+400 RPM redline, heavier flywheel', base: 100, growth: 1.25, excludes: 'fly',
     now: s => `redline ${s.redline} rpm` + (L.cyl > 1 ? ` (${s.redlineRaw} before the long crank)` : '') },
+  { id: 'fly', group: 'block', key: 'W', name: 'Light flywheel', desc: '+350 RPM redline, revs much quicker, rougher idle', base: 110, growth: 1.25, excludes: 'crank',
+    now: s => `redline ${s.redline} rpm` },
+  { id: 'comp', group: 'block', key: 'E', name: 'Higher compression', desc: '+8% torque, +6% heat, knocks earlier', base: 2500, growth: 3, max: 3,
+    unlock: () => L.bore >= 8, needs: 'Wider bore Lv 8', now: () => `${(9.5 + L.comp).toFixed(1)}:1` },
   { id: 'pin', group: 'block', key: '4', name: 'Offset wrist pin', desc: '+5% torque, -8% heat: less friction', base: 800, growth: 1, max: 1,
     unlock: () => L.bore >= 5, needs: 'Wider bore Lv 5' },
   // ---- fuel & air
@@ -36,8 +50,32 @@ const UPGRADES = [
     unlock: () => L.bore >= 2, needs: 'Wider bore Lv 2' },
   { id: 'throttle', group: 'fuel', key: '6', name: 'Throttle pedal', desc: 'Hold REV, Space or the mouse to rev', base: 250, growth: 1, max: 1,
     unlock: () => L.cam >= 1, needs: 'Sport camshaft Lv 1' },
-  { id: 'turbo', group: 'fuel', key: '7', name: 'Turbocharger', desc: '+60% torque, +25% heat', base: 3000, growth: 1.6,
+  { id: 'cai', group: 'fuel', key: 'T', name: 'Cold air intake', desc: '+4% torque, -5% heat: a cooler charge', base: 900, growth: 2.5, max: 3,
+    unlock: () => L.inj >= 3, needs: 'Fuel injectors Lv 3' },
+  { id: 'itb', group: 'fuel', key: 'Y', name: 'Individual throttle bodies', desc: '+15% torque, snappy throttle', base: 5000, growth: 1, max: 1,
+    unlock: () => L.throttle >= 1 && L.cyl >= 2, needs: 'Throttle pedal and 2 cylinders' },
+  { id: 'stack', group: 'fuel', key: 'U', name: 'Velocity stacks', desc: '+6% torque at the redline, none at idle', base: 8000, growth: 2.5, max: 3,
+    unlock: () => L.itb >= 1, needs: 'Individual throttle bodies' },
+  { id: 'race', group: 'fuel', key: 'I', name: 'Race fuel', desc: 'Runs 3 °C hotter before the ECU cuts, knocks later', base: 1500, growth: 4, max: 3,
+    unlock: () => L.spark >= 2, needs: 'Spark advance Lv 2', now: () => `${FUEL_TYPES[L.race]}, cuts at ${hotLine()} °C` },
+  // ---- induction: a turbo or a supercharger, never both
+  { id: 'turbo', group: 'induct', key: '7', name: 'Turbocharger', desc: '+60% torque, +25% heat', base: 3000, growth: 1.6, excludes: 'sc',
     unlock: () => L.cyl >= 2, needs: '2 cylinders' },
+  { id: 'sc', group: 'induct', key: 'G', name: 'Supercharger', desc: '+45% torque, +30% heat, no lag', base: 1800, growth: 1.6, excludes: 'turbo',
+    unlock: () => L.inj >= 4, needs: 'Fuel injectors Lv 4', now: () => `${scType(L.sc)} blower` },
+  { id: 'wg', group: 'induct', key: 'H', name: 'Wastegate', desc: '+15% turbo torque, +10% turbo heat', base: 9000, growth: 3, max: 3,
+    unlock: () => L.turbo >= 1, needs: 'Turbocharger Lv 1' },
+  { id: 'bov', group: 'induct', key: 'J', name: 'Blow-off valve', desc: 'Vents boost on lift-off, no more flutter', base: 1200, growth: 1, max: 1,
+    unlock: () => L.turbo >= 1, needs: 'Turbocharger Lv 1' },
+  // ---- exhaust
+  { id: 'hdr', group: 'exhaust', key: 'A', name: 'Headers', desc: '+6% torque: 4-1, then tri-Y, then equal-length', base: 3000, growth: 2.5, max: 3,
+    unlock: () => L.cyl >= 2, needs: '2 cylinders', now: () => HEADER_TYPES[L.hdr] },
+  { id: 'muf', group: 'exhaust', key: 'S', name: 'Free-flow muffler', desc: '+5% torque, louder', base: 6000, growth: 1, max: 1,
+    unlock: () => L.hdr >= 1, needs: 'Headers Lv 1' },
+  { id: 'pipes', group: 'exhaust', key: 'D', name: 'Straight pipes', desc: '+8% torque, loud and raw', base: 40000, growth: 1, max: 1,
+    unlock: () => L.muf >= 1, needs: 'Free-flow muffler' },
+  { id: 'cat', group: 'exhaust', key: 'F', name: 'Cat delete', desc: '+6% torque, +5% heat, more crackle', base: 12000, growth: 1, max: 1,
+    unlock: () => L.hdr >= 1, needs: 'Headers Lv 1' },
   // ---- valvetrain & ignition
   { id: 'cam', group: 'valve', key: '8', name: 'Sport camshaft', desc: '+10% idle RPM', base: 25, growth: 1.2,
     now: s => s.idleRaw > s.redline ? 'held back by the redline' : `idles at ${Math.round(s.idle)} rpm` },
@@ -55,9 +93,9 @@ const UPGRADES = [
   { id: 'pump', group: 'cool', key: 'V', name: 'Water pump', desc: '+30% coolant flow', base: 400, growth: 1.22,
     unlock: () => L.rad >= 4, needs: 'Radiator core Lv 4' },
   { id: 'ecu', group: 'cool', key: 'B', name: 'Smarter ECU map', desc: 'Gentler power cut when hot', base: 600, growth: 4, max: 3,
-    unlock: () => L.spark >= 3, needs: 'Spark advance Lv 3', now: s => `cuts to ${Math.round(s.cutFloor * 100)}% by ${Math.round(DERATE_AT + s.cutSpan * (1 - s.cutFloor))} °C` },
-  { id: 'ic', group: 'cool', key: 'N', name: 'Intercooler', desc: '-20% turbo heat', base: 20000, growth: 5, max: 3,
-    unlock: () => L.turbo >= 1, needs: 'Turbocharger Lv 1', now: s => `turbo heat +${Math.round(s.turboHeat * 100)}%` },
+    unlock: () => L.spark >= 3, needs: 'Spark advance Lv 3', now: s => `cuts to ${Math.round(s.cutFloor * 100)}% by ${Math.round(hotLine() + s.cutSpan * (1 - s.cutFloor))} °C` },
+  { id: 'ic', group: 'cool', key: 'N', name: 'Intercooler', desc: '-20% boost heat', base: 20000, growth: 5, max: 3,
+    unlock: () => L.turbo >= 1 || L.sc >= 1, needs: 'a turbo or supercharger', now: s => `boost heat +${Math.round(s.turboHeat * 100)}%` },
 ];
 // each part's hotkey becomes a buy action (digits also answer on the numpad)
 for (const u of UPGRADES) {
@@ -66,7 +104,8 @@ for (const u of UPGRADES) {
 }
 const freshLevels = () => Object.fromEntries(UPGRADES.map(u => [u.id, u.id === 'cyl' ? 1 : 0]));
 const isMaxed = u => u.max !== undefined && L[u.id] >= u.max;
-const isUnlocked = u => !u.unlock || u.unlock();
+const excludedBy = u => u.excludes && L[u.excludes] > 0 ? UPGRADES.find(x => x.id === u.excludes) : null;
+const isUnlocked = u => !excludedBy(u) && (!u.unlock || u.unlock());
 // each extra cylinder needs its own copy of a per-piston part, so those get pricier (bought levels are kept)
 const pistonCost = () => 1 + 0.4 * (L.cyl - 1);
 const costOf = u => u.base * Math.pow(u.growth, u.id === 'cyl' ? L.cyl - 1 : L[u.id]) * (u.perPiston ? pistonCost() : 1);

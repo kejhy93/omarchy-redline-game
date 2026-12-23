@@ -5,9 +5,10 @@ function update(dt) {
   const s = stats();
   const pedal = L.throttle && (isHeld('action') || revPointer || revButton) && crankLeft <= 0;
   const want = pedal ? 1 : 0, wasThrottle = throttle;
-  throttle = THREE.MathUtils.damp(throttle, want, want > throttle ? 1.8 : 1.5, dt);
+  // throttle lag: one throttle plate and a long plenum fill slowly; individual throttle bodies answer at once
+  throttle = THREE.MathUtils.damp(throttle, want, L.itb ? (want > throttle ? 4.5 : 3.5) : (want > throttle ? 1.1 : 1.2), dt);
   derate = derateAt(s, temp);
-  const inertia = 1 + L.crank * 0.04 + (L.cyl - 1) * 0.05;
+  const inertia = s.inertia;
   if (crankLeft > 0) {
     // starter motor: ~250 rpm, lurching on every compression stroke, no combustion yet.
     // While the sound engine is still loading the crank waits for it (up to 3 s), so the start is heard.
@@ -24,7 +25,8 @@ function update(dt) {
     if (huntTimer <= 0) { huntTimer = 0.35 + random() * 0.8; huntGoal = random() * 2 - 1; }
     hunt += (huntGoal - hunt) * (1 - Math.exp(-dt * 2.5));
     const cold = THREE.MathUtils.clamp((60 - temp) / 40, 0, 1);
-    const huntAmp = (0.015 + 0.007 * Math.min(L.cam, 5) + 0.015 * cold) * (1 - throttle) ** 2;
+    // a light flywheel has little mass to smooth the firings, so it hunts more
+    const huntAmp = (0.015 + 0.007 * Math.min(L.cam, 5) + 0.015 * cold + (L.fly ? 0.012 : 0)) * (1 - throttle) ** 2;
     flare *= Math.exp(-dt / 0.7);
     catchMiss = Math.max(0, catchMiss - dt * 1.6);
     // past ~90% pedal the target overshoots the redline, so a held rev bounces off the limiter
@@ -42,12 +44,15 @@ function update(dt) {
     const plain = (s.idle + (s.redline - s.idle) * throttle) * derate;
     econRpm += THREE.MathUtils.clamp((plain - econRpm) * 1.6, -fall, climb) * dt;
   }
-  // turbo boost: spools up with lag (a bigger turbo spools slower), bleeds off faster
-  const boostWant = L.turbo && crankLeft <= 0 ? THREE.MathUtils.clamp(rpm / s.redline, 0, 1) ** 1.5 * throttle : 0;
-  boost += (boostWant - boost) * (1 - Math.exp(-dt / (boostWant > boost ? 1 + 0.12 * Math.min(L.turbo, 8) : 0.6)));
-  // lifting off with boost up: the blow-off valve dumps it
-  if (L.turbo && !pedal && wasThrottle > 0.6 && throttle <= 0.6 && boost > 0.25) { blowoff++; boost *= 0.55; }
-  torque = s.tqCyl * L.cyl * (1 + 0.3 * throttle);
+  // turbo boost: spools up with lag (a bigger turbo spools slower), bleeds off faster. A supercharger is belt-driven:
+  // its boost follows RPM at once
+  const boostWant = (L.turbo || L.sc) && crankLeft <= 0 ? THREE.MathUtils.clamp(rpm / s.redline, 0, 1) ** (L.sc ? 1 : 1.5) * (L.sc ? 0.4 + 0.6 * throttle : throttle) : 0;
+  boost += (boostWant - boost) * (1 - Math.exp(-dt / (L.sc ? 0.05 : boostWant > boost ? 1 + 0.12 * Math.min(L.turbo, 8) : 0.6)));
+  // lifting off with boost up: the blow-off valve dumps it, or without one the compressor surges (flutter)
+  if (L.turbo && !pedal && wasThrottle > 0.6 && throttle <= 0.6 && boost > 0.25) {
+    if (L.bov) { blowoff++; boost *= 0.55; } else { flutter++; boost *= 0.8; }
+  }
+  torque = torqueAt(s, throttle, econRpm);
   power = torque * econRpm / 9549;
   income = power * 1.2 * s.mult;
   money += income * dt;
@@ -69,7 +74,7 @@ function update(dt) {
   if (wasPressed('rebuild')) requestRebuild();
   if (wasPressed('settings')) $('settings').classList.toggle('show');
 
-  if (temp > DERATE_AT + 3) {
+  if (temp > s.hot + 3) {
     alarmTimer -= dt;
     if (alarmTimer <= 0) { alarmTimer = 1.5; sound(988, 0.1, 'square', 988, 0.04); setTimeout(() => sound(740, 0.12, 'square', 740, 0.04), 130); }
   } else alarmTimer = 0.3;

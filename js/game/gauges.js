@@ -39,7 +39,7 @@ function drawGauges(c, W, H) {
   const rticks = []; for (let t = 0; t <= rmax; t += rstep) rticks.push(t);
   const x1 = 232 * d, x2 = x1 + 150 * d;
   gauge(x1, rpm, 0, rmax, s.redline, 'RPM', Math.round(rpm).toString(), rticks, t => t / 1000);
-  gauge(x2, temp, 20, 140, DERATE_AT, 'COOLANT', `${Math.round(temp)}°C`, [20, 50, 80, 110, 140], t => t);
+  gauge(x2, temp, 20, 140, hotLine(), 'COOLANT', `${Math.round(temp)}°C`, [20, 50, 80, 110, 140], t => t);
 
   // readouts
   const tx = x2 + gr + 30 * d;
