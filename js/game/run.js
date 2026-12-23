@@ -21,16 +21,17 @@ function memoryStore() {
 
 function createRun(store) {
   // `parts` holds the level of every part, by id. It is replaced, never changed, so nobody can fit a part but buy().
-  let parts, money, earned, knowhow, best;
+  // `faults` holds the ids of the faults this run has had, and is replaced the same way.
+  let parts, faults, money, earned, knowhow, best;
 
-  function begin() { parts = Object.freeze(freshLevels()); money = 0; earned = 0; }
+  function begin() { parts = Object.freeze(freshLevels()); faults = Object.freeze([]); money = 0; earned = 0; }
   function noteBest() { if (earned > (best ?? 0)) { best = earned; store.set('best', best); } }
 
   // Continues the saved run, or begins one. Returns whether there was one, and the coolant temperature it was saved at.
   function load() {
     begin();
     const state = store.get('state', null);
-    if (state) { parts = Object.freeze({ ...parts, ...state.L }); money = state.money ?? 0; earned = state.earned ?? 0; }
+    if (state) { parts = Object.freeze({ ...parts, ...state.L }); faults = Object.freeze(state.faults ?? []); money = state.money ?? 0; earned = state.earned ?? 0; }
     knowhow = store.get('knowhow', 0);
     best = store.get('best', null);
     return { resumed: state !== null, temp: state?.temp };
@@ -38,17 +39,24 @@ function createRun(store) {
 
   // `temp`: the engine's coolant temperature, kept for load(). Leave it out for a cold engine.
   function save(temp) {
-    store.set('state', { L: parts, money, earned, temp });
+    store.set('state', { L: parts, faults, money, earned, temp });
     store.set('knowhow', knowhow);
     noteBest();
   }
 
   function earn(dollars) { money += dollars; earned += dollars; }
 
+  // Notes that a fault has shown up, which brings the parts that ease it to the shop. Returns whether it is new to this run.
+  function noteFault(id) {
+    if (faults.includes(id)) return false;
+    faults = Object.freeze([...faults, id]);
+    return true;
+  }
+
   // Fits one more level of a part from the catalogue. Returns {} when it is bought, or why not:
-  // { refused: 'maxed' }, { refused: 'locked' } (needs or excludes another part), { refused: 'money', short: dollars }.
+  // { refused: 'maxed' }, { refused: 'locked' } (needs or excludes another part, or fixes a fault it has not had), { refused: 'money', short: dollars }.
   function buy(part) {
-    const status = statusOf(part, parts);
+    const status = statusOf(part, parts, faults);
     if (status !== 'open') return { refused: status === 'maxed' ? 'maxed' : 'locked' };
     const cost = costOf(part, parts);
     if (money < cost) return { refused: 'money', short: cost - money };
@@ -92,8 +100,9 @@ function createRun(store) {
 
   load();
   return {
-    load, save, earn, buy, rebuild, wipe,
+    load, save, earn, noteFault, buy, rebuild, wipe,
     get parts() { return parts; },
+    get faults() { return faults; },
     get money() { return money; },
     get earned() { return earned; },                         // this run, whatever was spent
     get knowhow() { return knowhow; },

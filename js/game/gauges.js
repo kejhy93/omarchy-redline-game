@@ -53,9 +53,14 @@ function drawGauges(c, W, H) {
       : ['CYLINDERS', `${L.cyl}`, P.foreground],
     [L.throttle ? 'THROTTLE' : 'INCOME', L.throttle ? `${Math.round(throttle * 100)}%` : `$${fmt(income.rate)}/s`, throttle > 0.05 ? P.green : P.foreground],
   ];
+  // once the run has had a fault: what they take together, and the worst of them
+  if (run.faults.length) {
+    const total = totalLoss(engine.losses), worst = FAULTS.reduce((a, b) => (engine.losses[b.id] ?? 0) > (engine.losses[a.id] ?? 0) ? b : a);
+    rows.push(['LOSSES', total >= 0.005 ? `${pct(-total)} ${worst.name}` : 'none', total >= 0.005 ? P.orange : P.foreground]);
+  }
   c.textAlign = 'left'; c.textBaseline = 'middle';
   rows.forEach(([k, v, col], i) => {
-    const y = gy - 48 * d + i * 24 * d;
+    const y = gy + (i - (rows.length - 1) / 2) * 24 * d;
     c.font = `${Math.round(11 * d)}px ui-monospace, monospace`; c.fillStyle = rgba(P.foreground, 0.55); c.fillText(k, tx, y);
     c.font = `${Math.round(15 * d)}px ui-monospace, monospace`; c.fillStyle = col; c.fillText(v, tx + 130 * d, y);
   });

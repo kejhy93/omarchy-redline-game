@@ -4,7 +4,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
-const source = ['format.js', 'engine.js', 'upgrades.js', 'run.js', 'offers.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
+const source = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'run.js', 'offers.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
 const { createRun, memoryStore, createEngine, shopOffers, UPGRADES, GROUPS, costOf, hotkeyCodes } = vm.runInNewContext(`${source}\n;({ createRun, memoryStore, createEngine, shopOffers, UPGRADES, GROUPS, costOf, hotkeyCodes })`);
 
 function shop(levels = {}, money = 0, rev = 0) {
@@ -77,9 +77,9 @@ test('what the shop offers is what buying does', () => {
     const level = run.parts[id], cost = costOf(part, run.parts), refused = run.buy(part).refused;
     seen.add(status);
     assert.deepEqual([run.parts[id], run.money], affordable ? [level + 1, money - cost] : [level, money], `${id} at $${money}`);
-    assert.equal(refused, { maxed: 'maxed', excluded: 'locked', locked: 'locked', open: affordable ? undefined : 'money' }[status], `${id} at $${money}`);
+    assert.equal(refused, { maxed: 'maxed', hidden: 'locked', excluded: 'locked', locked: 'locked', open: affordable ? undefined : 'money' }[status], `${id} at $${money}`);
   }
-  assert.equal(seen.size, 4);
+  for (const status of ['maxed', 'excluded', 'locked', 'open']) assert.ok(seen.has(status), status);
 });
 
 test('the catalogue cannot be changed, and no two parts share a hotkey', () => {

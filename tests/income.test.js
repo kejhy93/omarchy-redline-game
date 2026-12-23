@@ -4,7 +4,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
-const source = ['engine.js', 'upgrades.js', 'run.js', 'income.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
+const source = ['engine.js', 'upgrades.js', 'faults.js', 'run.js', 'income.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
 const { createEngine, createRun, createIncome, memoryStore, freshLevels } = vm.runInNewContext(`const ACTIONS = {};\n${source}\n;({ createEngine, createRun, createIncome, memoryStore, freshLevels })`);
 
 const STEP = 1 / 120;

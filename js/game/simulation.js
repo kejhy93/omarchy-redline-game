@@ -10,6 +10,11 @@ function update(dt) {
     else if (event === 'upshift') { if (run.parts.dog) shake = Math.max(shake, 0.03); }
     else hearEngine(event);
   }
+  for (const { id, notice } of FAULTS) {
+    if (!(engine.losses[id] >= FAULT_SHOWS_AT) || !run.noteFault(id)) continue;
+    toast(`${notice} · new in the shop: ${CURES[id].map(u => u.name.toLowerCase()).join(', ')}`);
+    sound(330, 0.25, 'triangle', 247, 0.07);
+  }
   income.earn(dt, engine, run);
   score = run.earned;
   const pts = run.rebuildPoints;

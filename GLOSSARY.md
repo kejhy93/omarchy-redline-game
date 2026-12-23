@@ -26,6 +26,10 @@ Something that happens to the engine at one moment: it catches, shifts, vents bo
 The shape the engine is in at a given moment, such as cold, boiling or knocking. What you see and what you hear both come from it.
 _Avoid_: State, status
 
+**Fault**:
+Something that goes wrong when the build strains the engine, such as misfiring, and takes a share of the torque while it lasts. It never builds up, and it is what a part that fixes it eases.
+_Avoid_: Problem, wear, damage
+
 **Feel**:
 Engine behaviour that is seen and heard but never changes what the engine earns, such as idle hunting, the flare on starting, or bouncing off the limiter.
 

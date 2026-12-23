@@ -44,6 +44,9 @@ const pct = share => `${share < 0 ? '-' : '+'}${Math.round(Math.abs(share) * 100
 //   boostHeat, turboTorque, turboHeat, intercooling, redlineTorque   act together in stats() and torqueAt()
 //   gearIncome                       income per engaged gear
 // What a part does beyond a number (lag, inertia, knock, sound) stays with the code that does it.
+//   faultLoss                        takes this share off the fault the part `fixes`; see faults.js
+// `fixes` names the fault a part eases. The part stays out of the shop until that fault has shown up in the run. It needs a
+// `max` low enough to leave some of the fault, and no `key`: a part without one is bought by clicking.
 // `excludes` names a part that can't be fitted alongside this one in the same run.
 const UPGRADES = [
   // ---- block
@@ -126,8 +129,8 @@ for (const u of UPGRADES) {
 }
 for (const g of GROUPS) Object.freeze(g);
 Object.freeze(GROUPS); Object.freeze(UPGRADES);
-// the key codes a part's hotkey answers to: digits also answer on the numpad
-const hotkeyCodes = ({ key, code }) => code ? [code] : /\d/.test(key) ? [`Digit${key}`, `Numpad${key}`] : [`Key${key}`];
+// the key codes a part's hotkey answers to, if it has one: digits also answer on the numpad
+const hotkeyCodes = ({ key, code }) => !key ? [] : code ? [code] : /\d/.test(key) ? [`Digit${key}`, `Numpad${key}`] : [`Key${key}`];
 // the effects of each part that has any, by part id
 const EFFECTS = Object.fromEntries(UPGRADES.filter(u => u.effects).map(u => [u.id, u.effects]));
 // the parts behind each multiplied figure, as [part id, share per level]: gathered once, since the engine asks every step
@@ -143,9 +146,10 @@ const freshLevels = () => Object.fromEntries(UPGRADES.map(u => [u.id, u.id === '
 // the buying rules for a part, given the levels already fitted
 const isMaxed = (u, parts) => u.max !== undefined && parts[u.id] >= u.max;
 const excludedBy = (u, parts) => u.excludes && parts[u.excludes] > 0 ? UPGRADES.find(x => x.id === u.excludes) : null;
-// where a part stands: 'maxed', 'excluded' (by the part in its place), 'locked' (needs another part first) or 'open'.
-// Buying and the shop both go by this.
-const statusOf = (u, parts) => isMaxed(u, parts) ? 'maxed' : excludedBy(u, parts) ? 'excluded' : u.unlock && !u.unlock(parts) ? 'locked' : 'open';
+// where a part stands: 'maxed', 'hidden' (it fixes a fault this run has not had), 'excluded' (by the part in its place),
+// 'locked' (needs another part first) or 'open'. `faults` holds the ids of the faults the run has had. Buying and the shop
+// both go by this.
+const statusOf = (u, parts, faults) => u.fixes && !parts[u.id] && !faults.includes(u.fixes) ? 'hidden' : isMaxed(u, parts) ? 'maxed' : excludedBy(u, parts) ? 'excluded' : u.unlock && !u.unlock(parts) ? 'locked' : 'open';
 // each extra cylinder needs its own copy of a per-piston part, so those get pricier (bought levels are kept)
 const pistonCost = parts => 1 + 0.4 * (parts.cyl - 1);
 const costOf = (u, parts) => u.base * Math.pow(u.growth, u.id === 'cyl' ? parts.cyl - 1 : parts[u.id]) * (u.perPiston ? pistonCost(parts) : 1);

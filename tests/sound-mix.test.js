@@ -5,13 +5,13 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
 const read = f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8');
-const source = ['engine.js', 'upgrades.js', 'sound-mix.js'].map(read).join('\n');
+const source = ['engine.js', 'upgrades.js', 'faults.js', 'sound-mix.js'].map(read).join('\n');
 const { UPGRADES, createEngine, createSoundMix, freshLevels } = vm.runInNewContext(`const ACTIONS = {};\n${source}\n;({ UPGRADES, createEngine, createSoundMix, freshLevels })`);
 
 const build = levels => ({ ...freshLevels(), ...levels });
 // an engine as the mix reads it, held in one shape: idling and warm unless told otherwise
 const IDLE = { rpm: 900, throttle: 0, boost: 0, gear: 0, cranking: false, fuelCut: false, catchMiss: 0 };
-const CALM = { turning: true, cold: 0, boiling: 0, knock: 0, wastegate: 0, fanWork: 0, fanSpeed: 3, fanBlades: 4 };
+const CALM = { turning: true, cold: 0, boiling: 0, knock: 0, misfire: 0, wastegate: 0, fanWork: 0, fanSpeed: 3, fanBlades: 4 };
 const mixer = () => createSoundMix(() => 0.5);
 const heard = (levels, engine = {}, now = {}, events = [], mix = mixer()) => mix({ ...IDLE, ...engine }, { ...CALM, ...now }, build(levels), events);
 const voices = (...args) => heard(...args).voices;

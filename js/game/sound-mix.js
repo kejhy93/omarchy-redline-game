@@ -79,7 +79,7 @@ function createSoundMix(random) {
       pulseLevel: 1.4 * (1 + 0.15 * parts.muf + 0.3 * parts.pipes + 0.12 * parts.cat),
       cut: fuelCut ? 1 : 0,
       crank: cranking ? 1 : 0,
-      miss: catchMiss,
+      miss: Math.max(catchMiss, Math.min(1, 2 * now.misfire)),          // half of this is the share of firings that stay silent
       knock: now.knock,
       // valve tick: crisper with a sport cam, louder cold (oil not at the lifters yet), lost in the exhaust at high RPM
       tick: (0.3 + 0.14 * Math.min(parts.cam, 5)) * clamp(1 - (r - 1000) / 4500, 0.15, 1) * (1 + 0.8 * now.cold),

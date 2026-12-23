@@ -11,9 +11,9 @@
 //   text               what it does, and what it needs, would cool or does now
 //   summary            how the list of maxed parts names it
 function shopOffers(run, engine) {
-  const { parts, money } = run, s = stats(parts);
+  const { parts, faults, money } = run, s = stats(parts);
   return UPGRADES.map(part => {
-    const { id, max, name } = part, level = parts[id], status = statusOf(part, parts), cost = costOf(part, parts);
+    const { id, max, name } = part, level = parts[id], status = statusOf(part, parts, faults), cost = costOf(part, parts);
     const counted = max ? `${level}/${max}` : `${level}`;
     return {
       part, status,
@@ -29,6 +29,9 @@ function shopOffers(run, engine) {
 function offerText(part, status, s, parts, engine) {
   if (status === 'excluded') return `Can't fit with the ${excludedBy(part, parts).name.toLowerCase()}`;
   if (status === 'locked') return `Needs ${part.needs}`;
+  // parts that ease a fault say what it still takes
+  const loss = part.fixes ? engine.losses[part.fixes] ?? 0 : 0;
+  if (loss >= 0.005) return `${part.desc} · losing ${Math.round(loss * 100)}% torque now`;
   // parts that carry heat away, or make less of it, say how much cooler the next level would run
   const cools = part.effects && ('cooling' in part.effects || 'intercooling' in part.effects);
   const gain = cools && status === 'open' ? engine.coolingGain(parts, part.id) : 0;
