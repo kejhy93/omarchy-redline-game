@@ -284,6 +284,7 @@ function playClunk(e, dog) {
 // what the engine did since the last frame ('blowoff', 'flutter', 'shift'); updateAudio plays each once
 const _toPlay = new Set();
 const hearEngine = event => _toPlay.add(event);
+const forgetEngineEvents = () => _toPlay.clear();   // a new engine must not play the old one's sounds
 
 let wgOpen = false;
 function updateAudio() {

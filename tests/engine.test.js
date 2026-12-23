@@ -43,8 +43,9 @@ test('cranking waits while held, but never past three seconds', () => {
 
 test('asking for revs does nothing without a throttle pedal', () => {
   const parts = build({ crank: 5 }), engine = started(parts);
-  run(engine, parts, 10, { rev: true });
+  run(engine, parts, 20, { rev: true });
   assert.equal(engine.throttle, 0);
+  assert.ok(Math.abs(engine.rpm - stats(parts).idle) < 20, `idles at ${engine.rpm}`);
 });
 
 test('a held rev bounces off the limiter at the redline', () => {
@@ -83,6 +84,12 @@ test('past the hot line the ECU cuts RPM, and coolant never passes 150 °C', () 
   run(engine, parts, 60, { rev: true }, e => { top = Math.max(top, e.temp); });
   assert.ok(top > hotLine(parts) && top <= 150, `peaked at ${top} °C`);
   assert.ok(engine.derate < 1);
+  // the same build revs to its redline when cooled; hot, it is held to the ECU's share of that
+  const cool = { ...parts, ...COOLED }, uncut = started(cool), { redline } = stats(parts);
+  run(uncut, cool, 60, { rev: true });
+  assert.equal(uncut.derate, 1);
+  assert.ok(uncut.rpm > redline * 0.95, `uncut: ${uncut.rpm}`);
+  assert.ok(engine.rpm < redline * 0.5, `cut: ${engine.rpm}`);
 });
 
 test('feel never moves power: idle hunting changes RPM but not what the engine earns on', () => {

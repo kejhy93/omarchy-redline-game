@@ -5,7 +5,7 @@ function freshRun() {
   L = freshLevels(); money = 0; earned = 0; score = 0; incomeAvg = 0; rebuildSeen = -1;
   for (const u of UPGRADES) u.fadeFrom = 0; // a new run starts with no pending shop fade-outs
   appear = [1, 0, 0, 0, 0, 0, 0, 0];
-  engine.start(L, { crankScale: 1.6 });   // a freshly built engine cranks a little longer
+  startEngine({ crankScale: 1.6 });    // a freshly built engine cranks a little longer
   persist();
 }
 
@@ -15,8 +15,13 @@ function reset() {
   money = st?.money ?? 0; earned = st?.earned ?? 0;
   score = earned; incomeAvg = 0; rebuildSeen = -1;
   appear = Array.from({ length: 8 }, (_, i) => i < L.cyl ? 1 : 0);
-  engine.start(L, { temp: st?.temp ?? AMBIENT });
+  startEngine({ temp: st?.temp ?? AMBIENT });
   $('start-word').textContent = st ? 'to fire it back up' : 'to start the engine';
+}
+
+function startEngine(options) {
+  engine.start(L, options);
+  forgetEngineEvents();
 }
 
 function persist() {
