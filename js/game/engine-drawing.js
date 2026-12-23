@@ -9,6 +9,10 @@ const layout = L => {
   return { n, xR, xF, fanR, left: xR - 1 - (fanR ? fanR * 2 + 0.3 : 0.4), right: xF + (L.gbox ? 4.3 : 3.4), top: -8.6, bottom: 3.3 };
 };
 
+// Whether a firing misses, when this share of them does. The steps of the golden ratio spread the misses evenly over the cycles
+// and the cylinders, and the same firing always gives the same answer, so nothing flickers. `firing` counts them from the start.
+const firingMisses = (firing, share) => (((firing * 0.6180339887498949) % 1) + 1) % 1 < share;
+
 // `now`: engine.conditions()
 function render2D(dt, now) {
   const L = run.parts;
@@ -93,8 +97,10 @@ function drawEngine(c, { engine, L, now, lay, px, motion }) {
   const fr = L.fly ? 1.4 - Math.min(0.3, 0.03 * L.fly) : 1.45 + Math.min(0.5, 0.05 * L.crank);   // the flywheel
   const order = FIRING_ORDERS[n - 1];
   const phaseOf = i => (((crankDeg - order.indexOf(i) * 720 / n) % 720) + 720) % 720;            // cylinder i in its 720° cycle
+  // whether cylinder i misfires in the cycle that began with its last spark: its spark and its flame stay out
+  const misses = i => firingMisses(Math.floor((crankDeg - order.indexOf(i) * 720 / n + sparkAdvance(L)) / 720) * n + order.indexOf(i), now.misfire);
   const picture = { ...motion, c, px, strokeRect, circle, poly, label, L, now, throttle, derate, gearNo, rpm, heat, fg, line, fill, fill2,
-    coolHot, coolCold, n, end, end2, xR, xF, fanR, bw, rTop, rBot, exCol, pipeCol, collY, tailY, fr, phaseOf };
+    coolHot, coolCold, n, end, end2, xR, xF, fanR, bw, rTop, rBot, exCol, pipeCol, collY, tailY, fr, phaseOf, misses };
   for (const layer of ENGINE_LAYERS) layer(picture);
   return labels;
 }
@@ -316,7 +322,7 @@ function drawBlock({ c, strokeRect, line, fill, coolHot, coolCold, n, end }) {
 }
 
 // bore, head, valves, cams, spark, piston, rod and crank web of each one
-function drawCylinders({ c, px, strokeRect, circle, poly, label, L, fg, line, fill2, n, bw, phaseOf, clock, appear }) {
+function drawCylinders({ c, px, strokeRect, circle, poly, label, L, fg, line, fill2, n, bw, phaseOf, misses, clock, appear }) {
   const base = 0.22 - 0.01 * Math.min(L.cam, 6);      // a sport cam's base circle is smaller, so its lobe lifts more
   for (let i = 0; i < n; i++) {
     const x = i * S, a = appear[i];
@@ -331,7 +337,7 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, fg, line, fi
     // bore
     strokeRect(x - bw / 2, -4.5, bw, 3.25, P.background, line, 1.5);
     // combustion: bright on the power stroke
-    const burn = sinceSpark < 20 ? sinceSpark / 20 : sinceSpark < 140 + adv ? 1 - (sinceSpark - 20) / (120 + adv) : 0;
+    const missed = misses(i), burn = missed ? 0 : sinceSpark < 20 ? sinceSpark / 20 : sinceSpark < 140 + adv ? 1 - (sinceSpark - 20) / (120 + adv) : 0;
     if (burn > 0) {
       const g = c.createLinearGradient(0, -4.5, 0, top);
       g.addColorStop(0, rgba(P.yellow, 0.95 * burn)); g.addColorStop(1, rgba(P.orange, 0.5 * burn));
@@ -359,7 +365,7 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, fg, line, fi
     }
     // spark plug and its spark
     strokeRect(x - 0.1, -6.15, 0.2, 0.55, mix(P.background, fg, 0.4), fg, 1);
-    if (sinceSpark < 24) {
+    if (sinceSpark < 24 && !missed) {
       c.strokeStyle = P.yellow; c.lineWidth = px(2); c.beginPath();
       for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + clock * 20; c.moveTo(x, -4.65); c.lineTo(x + Math.cos(a) * 0.22, -4.65 + Math.sin(a) * 0.22); }
       c.stroke();
@@ -390,6 +396,23 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, fg, line, fi
     label(`CYL ${i + 1}`, x, 2.95, burn > 0.3 ? P.orange : P.muted);
   }
   c.globalAlpha = 1;
+}
+
+// iridium plugs: a bright threaded shank down through each head to a fine tip in the chamber, with more thread every level
+function drawIridiumPlugs({ c, px, strokeRect, poly, label, L, fg, n, appear }) {
+  if (!L.plugs) return;
+  const metal = mix(fg, P.cyan, 0.5), turns = 2 + 2 * L.plugs;
+  for (let i = 0; i < n; i++) {
+    const x = i * S;
+    c.globalAlpha = appear[i];
+    strokeRect(x - 0.13, -5.6, 0.26, 0.7, mix(P.background, metal, 0.35), metal, 1.5);
+    c.strokeStyle = metal; c.lineWidth = px(1); c.beginPath();
+    for (let k = 1; k < turns; k++) { const y = -5.6 + 0.7 * k / turns; c.moveTo(x - 0.13, y + 0.03); c.lineTo(x + 0.13, y - 0.03); }
+    c.stroke();
+    poly([[x, -4.9], [x, -4.66]], metal, 0.05);
+  }
+  c.globalAlpha = 1;
+  label(`IRIDIUM ${L.plugs}`, -S / 2 - 0.15, -6.25, metal, 9, 'right');
 }
 
 // one per cylinder, angled into the intake side of its head: fatter with every level, spraying on the intake stroke
@@ -543,6 +566,6 @@ function drawEcu({ c, px, strokeRect, circle, label, L, derate, fg, fill2 }) {
 const ENGINE_LAYERS = [
   drawCoolingPipes, drawRadiator, drawFan, drawWaterPump, drawOilCooler, drawSteam, drawExhaust, drawCatAndMuffler,
   drawWastegate, drawPuffs, drawTurbo, drawSupercharger, drawIntercooler, drawBlowOffValve, drawBlock, drawCylinders,
-  drawInjectors, drawCrankcase, drawFlywheel, drawFuelRail, drawColdAirIntake, drawThrottleBodies, drawSolidMounts,
+  drawIridiumPlugs, drawInjectors, drawCrankcase, drawFlywheel, drawFuelRail, drawColdAirIntake, drawThrottleBodies, drawSolidMounts,
   drawGearbox, drawThrottleBody, drawEcu,
 ];

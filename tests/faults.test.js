@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
 const files = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'run.js', 'offers.js', 'income.js'];
-const NAMES = '{ UPGRADES, FAULTS, FAULT_MAX, FAULT_SHOWS_AT, createEngine, createRun, createIncome, memoryStore, shopOffers, freshLevels, faultLosses, totalLoss }';
+const NAMES = '{ UPGRADES, FAULTS, FAULT_MAX, FAULT_SHOWS_AT, createEngine, createRun, createIncome, memoryStore, shopOffers, freshLevels, faultLosses, totalLoss, stats }';
 const load = change => vm.runInNewContext(`${change(files.map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n'))}\n;(${NAMES})`);
 const real = load(source => source);
 // The rules are tested on a stand-in catalogue holding two made-up faults, each with a part, so tuning a real one can't break them:
@@ -98,6 +98,26 @@ test('a new engine has no faults, idling or flat out', () => {
   for (const throttle of [0, 1]) for (const temp of [20, 90]) {
     const losses = real.faultLosses(real.freshLevels(), { rpm: 1800, top: 1, throttle, temp });
     for (const [id, loss] of Object.entries(losses)) assert.equal(loss, 0, `${id} at throttle ${throttle}, ${temp} °C`);
+  }
+});
+
+test('the spark blows out under boost and compression, harder with the pedal, and plugs ease it', () => {
+  const FULL = { rpm: 5000, top: 1, throttle: 1, temp: 90 };
+  const loss = (levels, at = FULL) => real.faultLosses({ ...real.freshLevels(), ...levels }, at).blowout;
+  assert.equal(loss({ cyl: 8, bore: 60, inj: 40, crank: 30, spark: 5, cam: 10, wg: 3 }), 0);   // no boost or compression, however big
+  assert.equal(loss({ turbo: 1 }), 0);
+  for (const levels of [{ turbo: 2 }, { sc: 2 }, { comp: 2 }]) assert.ok(loss(levels) >= real.FAULT_SHOWS_AT, JSON.stringify(levels));
+  assert.ok(loss({ turbo: 4, wg: 2 }) > loss({ turbo: 4 }));
+  assert.ok(loss({ turbo: 4 }, { ...FULL, throttle: 0 }) < loss({ turbo: 4 }) / 2);
+  assert.equal(loss({ turbo: 30, comp: 3 }), real.FAULT_MAX);
+  near(loss({ turbo: 30, plugs: 3 }), real.FAULT_MAX * 0.1, 'three levels of plugs');
+});
+
+test('one more level of boost or compression pays off, whatever sparks it blows out', () => {
+  const torque = parts => real.stats(parts).tqCyl * (1 - real.faultLosses(parts, { rpm: 5000, top: 1, throttle: 1, temp: 90 }).blowout);
+  for (const id of ['turbo', 'sc', 'comp']) for (let boost = 0; boost < 30; boost++) for (let comp = 0; comp < 3; comp++) for (const plugs of [0, 3]) {
+    const was = { ...real.freshLevels(), [id === 'sc' ? 'sc' : 'turbo']: boost, comp, plugs };
+    assert.ok(torque({ ...was, [id]: was[id] + 1 }) > torque(was) * 1.01, `${id} from ${JSON.stringify({ boost, comp, plugs })}`);
   }
 });
 
