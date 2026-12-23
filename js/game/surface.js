@@ -16,9 +16,7 @@ function build() {
   $('rumble').oninput = e => { rumble = e.target.value / 100; saved.set('rumble', rumble); };
   $('wipe').onclick = () => {
     if ($('wipe').dataset.armed) {
-      knowhow = 0; saved.set('knowhow', 0); saved.remove('state');
-      best = null; saved.remove('best'); $('best').textContent = '—';
-      freshRun(); toast('Scrapped. A single piston again.');
+      run.wipe(); freshRun(); toast('Scrapped. A single piston again.');
       delete $('wipe').dataset.armed; $('wipe').textContent = 'Scrap everything';
     } else { $('wipe').dataset.armed = 1; $('wipe').textContent = 'Click again: lose ALL progress'; }
   };
@@ -27,7 +25,7 @@ function build() {
   const rev = $('rev');
   rev.addEventListener('pointerdown', e => {
     _unlockSound();
-    if (!L.throttle) return toast(`Fit the throttle pedal (key ${UPGRADES.find(u => u.id === 'throttle').key}) to rev`);
+    if (!run.parts.throttle) return toast(`Fit the throttle pedal (key ${UPGRADES.find(u => u.id === 'throttle').key}) to rev`);
     revButton = true; rev.setPointerCapture(e.pointerId);
   });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) rev.addEventListener(ev, () => { revButton = false; });

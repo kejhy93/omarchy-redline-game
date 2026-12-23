@@ -1,0 +1,111 @@
+'use strict';
+
+// The run on its own: earning, buying, rebuilding and the save. Run every test with: node --test tests/*.test.js
+const test = require('node:test'), assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+
+const source = ['engine.js', 'upgrades.js', 'run.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
+const { createRun, memoryStore, UPGRADES, costOf } = vm.runInNewContext(`const ACTIONS = {};\n${source}\n;({ createRun, memoryStore, UPGRADES, costOf })`);
+
+const part = id => UPGRADES.find(u => u.id === id);
+const plain = value => JSON.parse(JSON.stringify(value));      // objects from the game's scope compare as plain ones
+function runWith(state = {}, more = {}) {
+  const store = memoryStore();
+  for (const [key, value] of Object.entries({ state, ...more })) store.set(key, value);
+  return { run: createRun(store), store };
+}
+
+test('with nothing saved, a run begins with one piston and no money', () => {
+  const run = createRun(memoryStore());
+  assert.equal(run.parts.cyl, 1);
+  assert.deepEqual([run.money, run.earned, run.knowhow, run.best], [0, 0, 0, null]);
+  assert.equal(run.load().resumed, false);
+});
+
+test('buying spends the price and fits one level; earned stays', () => {
+  const run = createRun(memoryStore());
+  run.earn(100);
+  assert.deepEqual(plain(run.buy(part('bore'))), {});
+  assert.equal(run.parts.bore, 1);
+  assert.equal(run.money, 90);
+  assert.equal(run.earned, 100);
+});
+
+test('a refused purchase says why and changes nothing', () => {
+  const cases = [
+    [{ money: 4 }, 'bore', { refused: 'money', short: 6 }],
+    [{ money: 1e9 }, 'throttle', { refused: 'locked' }],                         // needs a camshaft
+    [{ money: 1e9, L: { crank: 1 } }, 'fly', { refused: 'locked' }],             // excluded by the forged crank
+    [{ money: 1e9, L: { cyl: 8 } }, 'cyl', { refused: 'maxed' }],
+  ];
+  for (const [state, id, expected] of cases) {
+    const { run } = runWith(state), before = plain([run.parts, run.money]);
+    assert.deepEqual(plain(run.buy(part(id))), expected);
+    assert.deepEqual(plain([run.parts, run.money]), before);
+  }
+});
+
+test('per-piston parts cost more with more cylinders', () => {
+  const { run } = runWith({ L: { cyl: 3 } });
+  assert.equal(costOf(part('bore'), run.parts), 18);              // 10 + 40% for each extra cylinder
+  assert.equal(costOf(part('crank'), run.parts), 100);
+});
+
+test('parts can only be fitted by buying', () => {
+  const run = createRun(memoryStore());
+  assert.throws(() => { run.parts.bore = 5; }, /read only/);
+});
+
+test('rebuild value steps up exactly at the cube thresholds', () => {
+  for (const [earned, points] of [[0, 0], [999999, 0], [1e6, 2], [2.7e6 - 1, 2], [2.7e6, 3], [100 ** 3 * 1e5, 100]]) {
+    assert.equal(runWith({ earned }).run.rebuildPoints, points, `at ${earned}`);
+  }
+  assert.deepEqual(plain(runWith({ earned: 5 }).run.rebuildSpan), [0, 1e6]);
+  assert.deepEqual(plain(runWith({ earned: 1e6 }).run.rebuildSpan), [1e6, 2.7e6]);
+});
+
+test('a rebuild trades the run for know-how, records the best and survives a reload', () => {
+  const { run, store } = runWith({ earned: 2.7e6, money: 50, temp: 90, L: { cyl: 4 } }, { knowhow: 2 });
+  assert.equal(run.rebuild(), 3);
+  for (const r of [run, createRun(store)]) {
+    assert.deepEqual([r.money, r.earned, r.parts.cyl, r.knowhow, r.best, r.bonus], [0, 0, 1, 5, 2.7e6, 1.5]);
+  }
+  assert.equal(run.load().temp, undefined);                       // the new engine is cold
+});
+
+test('rebuilding too early does nothing', () => {
+  const { run } = runWith({ earned: 5e5, money: 7 });
+  assert.equal(run.rebuild(), 0);
+  assert.deepEqual([run.money, run.earned, run.knowhow], [7, 5e5, 0]);
+});
+
+test('saving keeps the run, and the best only ever goes up', () => {
+  const { run, store } = runWith({}, { best: 500 });
+  run.earn(100); run.buy(part('bore')); run.save(72);
+  assert.equal(run.best, 500);
+  const next = createRun(store);
+  assert.deepEqual([next.money, next.earned, next.parts.bore], [90, 100, 1]);
+  assert.deepEqual(plain(next.load()), { resumed: true, temp: 72 });
+  next.earn(1000); next.save(72);
+  assert.equal(createRun(store).best, 1100);
+});
+
+test('a wipe loses everything, for good', () => {
+  const { run, store } = runWith({ earned: 9e6, money: 9, L: { bore: 9 } }, { knowhow: 7, best: 9e6 });
+  run.wipe();
+  for (const r of [run, createRun(store)]) assert.deepEqual([r.money, r.earned, r.parts.bore, r.knowhow, r.best], [0, 0, 0, 0, null]);
+});
+
+test('a wiped run stays gone even when the store can no longer write', () => {
+  const { store } = runWith({ earned: 9e6, money: 9, L: { bore: 9 } }, { knowhow: 7, best: 9e6 });
+  const full = { ...store, set() {} };                            // like the frame's store when the browser refuses a write
+  createRun(full).wipe();
+  const run = createRun(full);
+  assert.deepEqual([run.money, run.earned, run.parts.bore, run.knowhow, run.best], [0, 0, 0, 0, null]);
+});
+
+test('a save from before a part existed still loads', () => {
+  const { run } = runWith({ L: { bore: 3 } });
+  assert.equal(run.parts.bore, 3);
+  assert.equal(run.parts.gbox, 0);
+});
