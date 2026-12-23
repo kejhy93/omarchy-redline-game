@@ -48,8 +48,9 @@ test('straight-cut gears are louder than helical ones, and both are silent in ne
 });
 
 test('a gear going in clunks hard with a dog box, softly without', () => {
-  for (const dog of [0, 1]) {
-    const { moments } = heard({ gbox: 2, dog }, { gear: 1 }, {}, ['shift', 'upshift']);
+  // into 1st or down a gear is a 'shift' alone; an upshift comes with one, and still clunks once
+  for (const dog of [0, 1]) for (const events of [['shift'], ['shift', 'upshift']]) {
+    const { moments } = heard({ gbox: 2, dog }, { gear: 1 }, {}, events);
     assert.deepEqual(Array.from(moments, m => [m.sound, m.hard]), [['clunk', dog === 1]]);
   }
 });
@@ -71,7 +72,7 @@ test('boost let go is heard as the engine says, louder the more there is', () =>
   for (const event of ['blowoff', 'flutter']) {
     const [soft, loud] = [0.2, 0.4].map(boost => heard({ turbo: 3 }, { boost }, {}, [event]).moments[0]);
     assert.equal(soft.sound, event);
-    assert.ok(loud.strength > soft.strength && loud.strength <= 1);
+    assert.ok(soft.strength > 0 && loud.strength > soft.strength && loud.strength <= 1);
   }
 });
 
