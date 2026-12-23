@@ -19,13 +19,14 @@ function knocking(parts, { temp, throttle }) {
 //   id, name            `name` is what the gauges call it, in one short word
 //   notice              what the player is told when it first shows up, without a full stop
 //   misfires            true if it makes the engine drop firings, which is heard: see conditions() in engine.js
+//   heats               true if the torque it takes still heats the coolant; otherwise that power, and its heat, is never made
 //   strain(parts, at)   the share of torque it would take with nothing fitted against it: 0 or less for none, and
 //                       FAULT_MAX is the limit. `at` is what the engine is doing: { rpm, top, throttle, temp }, where `top` is
 //                       the RPM as a share of the redline. These are free of feel, so a fault never makes feel move money;
 //                       that is why the boost, which follows the RPM you see, is not among them.
 // The loss is steady and never random: 8% of firings missed is 8% less torque.
 const FAULTS = [
-  { id: 'knock', name: 'knock', notice: 'The engine is knocking',
+  { id: 'knock', name: 'knock', notice: 'The engine is knocking', heats: true,         // the heat goes into the cylinder walls
     strain: (parts, at) => 0.17 * (knocking(parts, at) - 0.6) },          // a lighter ping costs nothing
 ];
 for (const fault of FAULTS) Object.freeze(fault);
@@ -46,3 +47,6 @@ function faultLosses(parts, at) {
 // what they take together, each from what the others leave; `counts` picks which faults to add up
 const totalLoss = (losses, counts = () => true) =>
   1 - FAULTS.reduce((left, fault) => counts(fault) ? left * (1 - (losses[fault.id] ?? 0)) : left, 1);
+// the share of the coolant's heat that goes with the lost torque: without this distinction knock would cool the engine that has
+// it, and while the ECU is cutting, the RPM won back would hide what it costs
+const heatSpared = losses => totalLoss(losses, fault => !fault.heats);

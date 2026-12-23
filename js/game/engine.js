@@ -155,18 +155,16 @@ function createEngine(random) {
     }
     // faults go by the plain RPM too, and there are none until it fires
     losses = crankLeft > 0 ? {} : faultLosses(parts, { rpm: econRpm, top: econRpm / s.redline, throttle, temp });
-    torque = torqueAt(parts, s, throttle, econRpm) * (1 - totalLoss(losses));
+    const healthy = torqueAt(parts, s, throttle, econRpm);   // the torque without faults
+    torque = healthy * (1 - totalLoss(losses));
     power = torque * econRpm / 9549;
-    heatGen = unknocked() * s.heatRatio * (1 + 0.8 * throttle);
+    heatGen = healthy * econRpm / 9549 * (1 - heatSpared(losses)) * s.heatRatio * (1 + 0.8 * throttle);
     heatOut = s.K * (temp - AMBIENT);
     const teq = AMBIENT + heatGen / s.K;
     temp = Math.min(150, temp + (teq - temp) * (1 - Math.exp(-dt / 5)));
     return events;
   }
 
-  // The power there would be without knock. What knock takes isn't gone: it goes into the cylinder walls, so the coolant gets as
-  // much heat as if it had all reached the crank. That keeps knock from cooling the engine that has it.
-  const unknocked = () => power / (1 - (losses.knock ?? 0));
   const coldness = () => clamp((60 - temp) / 40, 0, 1);
 
   // What shape the engine is in right now, for whatever shows it: the drawing and the sound work from these same values,
@@ -189,13 +187,20 @@ function createEngine(random) {
   }
 
   // how many °C one more level of a cooling part would take off where the coolant is settling right now.
-  // Above the line a cooler engine gets RPM back and makes more heat, so solve T = 20 + heat(derate(T)) / K.
+  // Above the line a cooler engine gets RPM back, which changes its heat and what the faults take, so solve
+  // T = 20 + heat(share(T)) / K.
   function coolingGain(parts, id) {
-    const full = unknocked() / Math.max(derate, 0.01);    // the power it would make without the ECU cut and knock: it heats by that
+    // the power and the RPM it would have without the ECU cut, and the power without the faults either
+    const uncut = 1 / Math.max(derate, 0.01), full = power / (1 - totalLoss(losses)) * uncut, fullRpm = econRpm * uncut;
     const settle = fitted => {
       const s = stats(fitted), heat = full * s.heatRatio * (1 + 0.8 * throttle) / s.K;
-      let lo = 20, hi = Math.min(150, 20 + heat);          // T - 20 - heat·derate(T) rises with T: bisect (150 °C cap)
-      for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (t - 20 - heat * derateAt(s, t) > 0) hi = t; else lo = t; }
+      // the share of the full power still making heat at a coolant temperature
+      const share = t => {
+        const cut = derateAt(s, t), rpm = fullRpm * cut;
+        return cut * (1 - heatSpared(faultLosses(fitted, { rpm, top: rpm / s.redline, throttle, temp: t })));
+      };
+      let lo = 20, hi = Math.min(150, 20 + heat);          // T - 20 - heat·share(T) rises with T: bisect (150 °C cap)
+      for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (t - 20 - heat * share(t) > 0) hi = t; else lo = t; }
       return lo;
     };
     return settle(parts) - settle({ ...parts, [id]: parts[id] + 1 });
