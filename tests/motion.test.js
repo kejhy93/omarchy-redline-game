@@ -44,13 +44,21 @@ test('a new cylinder grows in while the others stay in place', () => {
   assert.equal(motion.appear[2], 1);
 });
 
-test('every cylinder puffs once per exhaust stroke', () => {
-  const parts = build({ cyl: 4 }), motion = started(parts), seen = new Set();
+test('every cylinder puffs once per exhaust stroke, each at its own moment', () => {
+  const parts = build({ cyl: 4 }), motion = started(parts), seen = new Set(), strokes = [0, 0, 0, 0];
   play(motion, parts, 1);                                         // standing still: nothing comes out
   assert.equal(motion.puffs.length, 0);
-  play(motion, parts, 20, { rpm: 1000 }, m => m.puffs.forEach(p => seen.add(p)));
+  play(motion, parts, 20, { rpm: 1000 }, m => {
+    const fresh = m.puffs.filter(p => !seen.has(p));
+    if (!fresh.length) return;
+    assert.equal(fresh.length, 1);                                // four cylinders never puff together: they are 180 degrees apart
+    seen.add(fresh[0]);
+    const since = (m.crankDeg - 200 + 720) % 720;                 // the first cylinder's puff comes 200 degrees into the cycle
+    assert.ok(since % 180 < 7, `puffed ${since % 180} degrees late`);   // one frame turns 6.6 degrees
+    strokes[Math.floor(since / 180)]++;
+  });
   const cycles = motion.crankDeg / 720;
-  assert.ok(cycles > 10 && Math.abs(seen.size - 4 * cycles) <= 4, `${seen.size} puffs in ${cycles} cycles of four cylinders`);
+  assert.ok(cycles > 10 && strokes.every(n => Math.abs(n - cycles) <= 1), `${strokes} puffs in ${cycles} cycles`);
 });
 
 test('puffs fade away, and there are never more than 70', () => {
@@ -65,8 +73,9 @@ test('puffs fade away, and there are never more than 70', () => {
 test('a catching engine puffs out a burst, scattered by the seeded random', () => {
   const motion = started(build({}), () => assert.fail('drew from the wrong random'));
   let draws = 0;
-  motion.caught(() => { draws++; return 0.5; });
+  motion.caught(() => draws++ / 18);
   assert.deepEqual([motion.puffs.length, draws], [6, 18]);        // a seeded game counts on the number of draws
+  for (const value of ['vx', 'vy', 'max']) assert.equal(new Set(motion.puffs.map(p => p[value])).size, 6, `every puff has its own ${value}`);
 });
 
 test('it steams only when boiling, and more when it boils harder', () => {
