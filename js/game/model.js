@@ -10,7 +10,9 @@ let view = null;
 let incomeAvg = 0, rebuildSeen = -1;
 // engine feel: fuel cut on the rev limiter, turbo boost (0..1), cold-start crank / catch / flare, idle hunting
 let econRpm = 0, fuelCut = false, boost = 0, blowoff = 0, flutter = 0, crankLeft = 0, crankT = 0, flare = 0, catchMiss = 0;
-let hunt = 0, huntGoal = 0, huntTimer = 0;   // smoothed $/s for the rebuild ETA; last rebuild value toasted (-1 = resync quietly)
+let hunt = 0, huntGoal = 0, huntTimer = 0;
+// gearbox: engaged gear (0 = neutral), seconds left in the current shift, shifts so far (the sound counts them)
+let gearNo = 0, shiftLeft = 0, shifts = 0;   // smoothed $/s for the rebuild ETA; last rebuild value toasted (-1 = resync quietly)
 
 function stats() {
   // a longer crank flexes more: each extra cylinder costs 6% of the redline, forged crank (or light flywheel) levels win it back
@@ -23,7 +25,7 @@ function stats() {
     tqCyl: 12 * (1 + 0.25 * L.bore) * (1 + 0.3 * L.inj) * (1 + 0.6 * L.turbo * (1 + 0.15 * L.wg)) * (1 + 0.45 * L.sc)
       * (1 + 0.06 * L.spark) * (1 + 0.06 * L.overlap) * (1 + 0.05 * L.pin) * (1 + 0.08 * L.comp)
       * (1 + 0.04 * L.cai) * (1 + 0.15 * L.itb)
-      * (1 + 0.06 * L.hdr) * (1 + 0.05 * L.muf) * (1 + 0.08 * L.pipes) * (1 + 0.06 * L.cat),
+      * (1 + 0.06 * L.hdr) * (1 + 0.05 * L.muf) * (1 + 0.08 * L.pipes) * (1 + 0.06 * L.cat) * (1 + 0.04 * L.mounts),
     redline, redlineRaw, crankLoss, idleRaw, idle: Math.min(redline, idleRaw),
     // a forged crank adds flywheel mass, a light flywheel takes it away: how slowly the RPM answers
     inertia: (1 + L.crank * 0.04 + (L.cyl - 1) * 0.05) / (1 + 0.15 * L.fly),

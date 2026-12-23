@@ -5,7 +5,7 @@ const S = 3.2, R = 0.75, ROD = 2.6;
 const layout = n => {
   const fanR = L.fan ? Math.min(2.1, 1.5 + 0.03 * L.fan) : 0;
   const xR = -S / 2 - 2.9, xF = (n - 1) * S + S / 2 + 2.0;
-  return { n, xR, xF, fanR, left: xR - 1 - (fanR ? fanR * 2 + 0.3 : 0.4), right: xF + 3.4, top: -8.6, bottom: 3.3 };
+  return { n, xR, xF, fanR, left: xR - 1 - (fanR ? fanR * 2 + 0.3 : 0.4), right: xF + (L.gbox ? 4.3 : 3.4), top: -8.6, bottom: 3.3 };
 };
 
 function render2D(dt) {
@@ -385,7 +385,35 @@ function render2D(dt) {
     c.globalAlpha = 1;
     label(L.stack ? `ITB + STACKS LV ${L.stack}` : 'ITB', -0.75, iy2 - 0.5 - stackLen, throttle > 0.1 ? P.green : P.muted, 10);
   } else if (L.throttle) {
-    // throttle body: lights up when revving
+    // solid engine mounts: blue blocks under the oil pan, buzzing with the engine
+  if (L.mounts) {
+    for (const mx of [-S / 2 + 0.5, end + S / 2 - 0.5]) {
+      const j = rpm > 30 ? (Math.random() - 0.5) * 0.03 : 0;
+      strokeRect(mx - 0.3 + j, 2.4, 0.6, 0.32, rgba(P.blue, 0.35), P.blue, 1.5);
+    }
+    label('SOLID MOUNTS', -S / 2 + 0.1, 2.6, P.blue, 9, 'right');
+  }
+  // gearbox bolted behind the flywheel: the engaged gear, and a gear pair (straight or helical teeth)
+  if (L.gbox) {
+    const gx = xF + fr + 0.25, gw = 1.75, gh = 2.2;
+    c.beginPath(); c.moveTo(gx, -gh / 2); c.lineTo(gx + gw, -gh / 2 + 0.3); c.lineTo(gx + gw, gh / 2 - 0.3); c.lineTo(gx, gh / 2); c.closePath();
+    c.fillStyle = fill2; c.fill(); c.strokeStyle = gearNo ? P.blue : line; c.lineWidth = px(2); c.stroke();
+    const spin = crankDeg * Math.PI / 180 * (gearNo ? GEAR_RATIOS[gearNo] : 0.2);
+    for (const [cx, cy, gr, dir] of [[gx + 0.55, -0.35, 0.38, 1], [gx + 0.55 + 0.38 + 0.28, -0.35, 0.26, -1.46]]) {
+      circle(cx, cy, gr, null, rgba(fg, 0.7), 1.2);
+      c.strokeStyle = rgba(fg, 0.7); c.lineWidth = px(1.2); c.beginPath();
+      const teeth = Math.round(gr * 30);
+      for (let i = 0; i < teeth; i++) {
+        const a = spin * dir + i * Math.PI * 2 / teeth, skew = L.scg ? 0 : 0.18;   // helical teeth lean, straight-cut ones don't
+        c.moveTo(cx + Math.cos(a) * gr, cy + Math.sin(a) * gr); c.lineTo(cx + Math.cos(a + skew) * (gr + 0.08), cy + Math.sin(a + skew) * (gr + 0.08));
+      }
+      c.stroke();
+    }
+    label(gearNo ? String(gearNo) : 'N', gx + gw / 2, 0.55, gearNo ? P.blue : P.muted, 16);
+    label(`${gearCount()}-SPEED`, gx + gw / 2, gh / 2 + 0.4, P.blue, 9);
+    if (L.scg) label(L.dog ? 'DOG BOX' : 'STRAIGHT-CUT', gx + gw / 2, gh / 2 + 0.75, P.blue, 9);
+  }
+  // throttle body: lights up when revving
     const tx = -S / 2 + 0.6, ty = -7.6;
     c.strokeStyle = mix(fg, P.green, throttle); c.lineWidth = px(2);
     c.beginPath(); c.arc(tx, ty, 0.3, 0, Math.PI * 2); c.stroke();

@@ -214,12 +214,14 @@ function buildEngine(a) {
   const boil = noiseThrough('highpass', 3200, 0.7, coolPan, 1.1);
   // ring-gear and timing-gear whine, with a narrow noise band so it has some grit
   const gear = tone('sine', mechPan), gear2 = tone('sine', mechPan), gearN = noiseThrough('bandpass', 500, 18, mechPan, 1.5);
+  // gearbox mesh whine (quiet helical, loud straight-cut) and the solid mounts' low body boom
+  const gbx = tone('triangle', mechPan), gbxN = noiseThrough('bandpass', 800, 25, mechPan, 1.7), mountBoom = tone('sine', mechPan);
   // starter motor: a buzzy saw through a band-pass
   const starterF = a.createBiquadFilter(); starterF.type = 'bandpass'; starterF.frequency.value = 900; starterF.Q.value = 1.4;
   starterF.connect(mechPan);
   const starter = tone('sawtooth', starterF);
   const p = name => pulses.parameters.get(name);
-  return { a, buf, master, lp, pipe, body, scoop, pulseGain, turboPan, intake, stackRes, scw, scw2, wgHiss, tw, tw2, fan, fanTone, boil, gear, gear2, gearN, starter,
+  return { a, buf, master, lp, pipe, body, scoop, pulseGain, turboPan, intake, stackRes, scw, scw2, wgHiss, tw, tw2, fan, fanTone, boil, gear, gear2, gearN, gbx, gbxN, mountBoom, mechPan, starter,
     rpmP: p('rpm'), cylP: p('cyl'), thrP: p('throttle'), lumpyP: p('lumpy'), popP: p('pop'),
     cutP: p('cut'), crankP: p('crank'), missP: p('miss'), knockP: p('knock'), tickP: p('tick'), tickToneP: p('tickTone'), tickCrispP: p('tickCrisp'),
     unevenP: p('uneven'), crackleP: p('crackle'), barkP: p('bark'), rattleP: p('rattle'), itbP: p('itb') };
@@ -266,7 +268,20 @@ function playWastegate(e, strength) {
   ns.start(t, Math.random()); ns.stop(t + 0.3);
 }
 
-let lastFlutter = 0, wgOpen = false;
+// a gear going in: a hard metal clunk for a dog box, a soft click through a synchro box
+function playClunk(e, dog) {
+  const a = e.a, t = a.currentTime;
+  const o = a.createOscillator(), og = a.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(dog ? 140 : 220, t); o.frequency.exponentialRampToValueAtTime(dog ? 60 : 120, t + 0.08);
+  og.gain.setValueAtTime(dog ? 0.25 : 0.04, t); og.gain.exponentialRampToValueAtTime(0.0001, t + (dog ? 0.12 : 0.05));
+  o.connect(og).connect(e.mechPan); o.start(t); o.stop(t + 0.15);
+  const ns = a.createBufferSource(); ns.buffer = e.buf;
+  const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = dog ? 2400 : 3500; bp.Q.value = 3;
+  const g = a.createGain(); g.gain.setValueAtTime(dog ? 0.12 : 0.02, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+  ns.connect(bp).connect(g).connect(e.mechPan); ns.start(t, Math.random()); ns.stop(t + 0.06);
+}
+
+let lastFlutter = 0, wgOpen = false, lastShifts = 0;
 function updateAudio() {
   const e = engineAudio();
   if (!e) return;
@@ -370,6 +385,20 @@ function updateAudio() {
   e.gear2.g.gain.setTargetAtTime(whine * 0.5, t, k);
   e.gearN.f.frequency.setTargetAtTime(toothHz, t, k);
   e.gearN.g.gain.setTargetAtTime(whine * 3, t, k);
+  // gearbox: the meshing gear pair sings at input RPM × its teeth, so the pitch climbs in a gear and drops at the shift;
+  // straight-cut teeth scream, helical ones barely whisper. Silent in neutral.
+  const meshHz = r / 60 * (17 + 4 * gearNo), gbxLevel = gearNo && !cranking ? (L.scg ? 0.014 : 0.002) * (0.5 + 0.5 * throttle + (falling ? 0.4 : 0)) * Math.min(1, r / 1500) : 0;
+  e.gbx.o.frequency.setTargetAtTime(meshHz, t, 0.02);
+  e.gbx.g.gain.setTargetAtTime(gbxLevel, t, 0.03);
+  e.gbxN.f.frequency.setTargetAtTime(meshHz, t, 0.02);
+  e.gbxN.g.gain.setTargetAtTime(gbxLevel * 2.5, t, 0.03);
+  if (shifts !== lastShifts) {
+    if (shifts > lastShifts && !_muted) playClunk(e, L.dog > 0);
+    lastShifts = shifts;
+  }
+  // solid mounts: the block's shake comes straight into the frame, a low boom at half the firing rate, worst at idle
+  e.mountBoom.o.frequency.setTargetAtTime(Math.max(20, cycleHz * L.cyl / 2), t, k);
+  e.mountBoom.g.gain.setTargetAtTime(L.mounts && !cranking ? 0.05 * (1 - 0.6 * Math.min(1, (r - 800) / 3000)) : 0, t, 0.1);
   // starter motor whirring while it cranks
   e.starter.o.frequency.setTargetAtTime(90 + r * 0.5, t, 0.02);
   e.starter.g.gain.setTargetAtTime(cranking ? 0.09 : 0, t, cranking ? 0.02 : 0.06);
