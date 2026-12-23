@@ -11,6 +11,7 @@ function update(dt) {
     else hearEngine(event);
   }
   for (const { id, notice } of FAULTS) {
+    if (clock <= toastUntil) break;                        // one at a time: the next is noted once this toast has been read
     if (!(engine.losses[id] >= FAULT_SHOWS_AT) || !run.noteFault(id)) continue;
     toast(`${notice} · new in the shop: ${CURES[id].map(u => u.name.toLowerCase()).join(', ')}`);
     sound(330, 0.25, 'triangle', 247, 0.07);

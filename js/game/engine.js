@@ -189,13 +189,20 @@ function createEngine(random) {
   }
 
   // how many °C one more level of a cooling part would take off where the coolant is settling right now.
-  // Above the line a cooler engine gets RPM back and makes more heat, so solve T = 20 + heat(derate(T)) / K.
+  // Above the line a cooler engine gets RPM back, which changes its heat and what the faults take, so solve
+  // T = 20 + heat(share(T)) / K.
   function coolingGain(parts, id) {
-    const full = power / Math.max(derate, 0.01);          // the power it would make without the ECU cut
+    // the power and the RPM it would have without the ECU cut, and the power without the faults either
+    const uncut = 1 / Math.max(derate, 0.01), full = power / (1 - totalLoss(losses)) * uncut, fullRpm = econRpm * uncut;
     const settle = fitted => {
       const s = stats(fitted), heat = full * s.heatRatio * (1 + 0.8 * throttle) / s.K;
-      let lo = 20, hi = Math.min(150, 20 + heat);          // T - 20 - heat·derate(T) rises with T: bisect (150 °C cap)
-      for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (t - 20 - heat * derateAt(s, t) > 0) hi = t; else lo = t; }
+      // the share of the full power left at a coolant temperature
+      const share = t => {
+        const cut = derateAt(s, t), rpm = fullRpm * cut;
+        return cut * (1 - totalLoss(faultLosses(fitted, { rpm, top: rpm / s.redline, throttle, temp: t })));
+      };
+      let lo = 20, hi = Math.min(150, 20 + heat);          // T - 20 - heat·share(T) rises with T: bisect (150 °C cap)
+      for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (t - 20 - heat * share(t) > 0) hi = t; else lo = t; }
       return lo;
     };
     return settle(parts) - settle({ ...parts, [id]: parts[id] + 1 });
