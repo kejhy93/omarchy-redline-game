@@ -11,7 +11,7 @@ const layout = L => {
 
 // `now`: engine.conditions()
 function render2D(dt, now) {
-  const { rpm, temp, throttle, derate, gear: gearNo } = engine, L = run.parts;
+  const { rpm, temp, throttle, derate, gear: gearNo } = engine, L = run.parts, { crankDeg, flow, fanAngle, turboAngle, puffs, steam, appear } = motion;
   const c = ctx, W = cv.width, H = cv.height;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.fillStyle = P.background;
