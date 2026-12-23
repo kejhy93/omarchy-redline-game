@@ -4,7 +4,7 @@
 // Every rule about earning, buying, rebuilding and saving, and the only code that writes them to the store. It knows
 // nothing of screens, sound or physics: the shop and the settings ask it to act, then show the result.
 // `store` is anything with the frame's saved.get / set / remove; a seeded game and the tests hand it a memoryStore().
-// Uses the parts catalogue (upgrades.js). Runs without a browser: see tests/run.test.js.
+// Uses the parts catalogue (upgrades.js) and the faults (faults.js). Runs without a browser: see tests/run.test.js.
 
 const REBUILD_AT = 1e6;              // run earnings needed to rebuild
 const KNOWHOW_BONUS = 0.1;           // extra income per know-how point, forever
@@ -24,6 +24,8 @@ function createRun(store) {
   // `faults` holds the ids of the faults this run has had, and is replaced the same way.
   let parts, faults, money, earned, knowhow, best;
 
+  // the faults in a save, leaving out junk and any the game no longer has
+  const knownFaults = ids => Object.freeze(FAULTS.map(f => f.id).filter(id => Array.isArray(ids) && ids.includes(id)));
   function begin() { parts = Object.freeze(freshLevels()); faults = Object.freeze([]); money = 0; earned = 0; }
   function noteBest() { if (earned > (best ?? 0)) { best = earned; store.set('best', best); } }
 
@@ -31,7 +33,7 @@ function createRun(store) {
   function load() {
     begin();
     const state = store.get('state', null);
-    if (state) { parts = Object.freeze({ ...parts, ...state.L }); faults = Object.freeze(state.faults ?? []); money = state.money ?? 0; earned = state.earned ?? 0; }
+    if (state) { parts = Object.freeze({ ...parts, ...state.L }); faults = knownFaults(state.faults); money = state.money ?? 0; earned = state.earned ?? 0; }
     knowhow = store.get('knowhow', 0);
     best = store.get('best', null);
     return { resumed: state !== null, temp: state?.temp };

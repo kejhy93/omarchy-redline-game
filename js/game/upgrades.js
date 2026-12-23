@@ -43,8 +43,8 @@ const pct = share => `${share < 0 ? '-' : '+'}${Math.round(Math.abs(share) * 100
 //                                    its loss as a share of that sum, so on a long crank +400 rpm gives less than 400
 //   boostHeat, turboTorque, turboHeat, intercooling, redlineTorque   act together in stats() and torqueAt()
 //   gearIncome                       income per engaged gear
-// What a part does beyond a number (lag, inertia, knock, sound) stays with the code that does it.
 //   faultLoss                        takes this share off the fault the part `fixes`; see faults.js
+// What a part does beyond a number (lag, inertia, knock, sound) stays with the code that does it.
 // `fixes` names the fault a part eases. The part stays out of the shop until that fault has shown up in the run. It needs a
 // `max` low enough to leave some of the fault, and no `key`: a part without one is bought by clicking.
 // `excludes` names a part that can't be fitted alongside this one in the same run.
