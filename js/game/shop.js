@@ -1,5 +1,12 @@
 'use strict';
 
+// each part's hotkey becomes a buy action
+for (const u of UPGRADES) ACTIONS[`buy_${u.id}`] = hotkeyCodes(u);
+
+const shopRows = {}, groupHeads = {};    // the page's row for each part and heading for each group, by id
+const fadeFrom = {};                     // when each part was maxed, by id: its row fades out from then
+const forgetFades = () => { for (const id in fadeFrom) delete fadeFrom[id]; };
+
 function buy(index) {
   const u = UPGRADES[index];
   if (!u || state !== 'playing') return;
@@ -7,12 +14,11 @@ function buy(index) {
   if (refused === 'maxed') return; // maxed rows are hidden, so their hotkeys stay silent
   if (refused === 'locked') return sound(140, 0.12, 'square', 110, 0.05);
   if (refused === 'money') { sound(160, 0.1, 'square', 130, 0.05); return toast(`Need $${fmt(short)} more`); }
-  if (isMaxed(u, L)) u.fadeFrom = performance.now(); // show "max"/"fitted" for a beat, then fold the row away
-  const row = u.row;
+  if (isMaxed(u, L)) fadeFrom[u.id] = performance.now(); // show "max"/"fitted" for a beat, then fold the row away
+  const row = shopRows[u.id];
   row.classList.add('bump'); setTimeout(() => row.classList.remove('bump'), 90);
   noise(0.08, 0.15, 3000);
   if (u.id === 'cyl') {
-    appear[L.cyl - 1] = 0;
     toast(`Cylinder ${L.cyl} bolted on · redline ${pct(EFFECTS.cyl.redlineLoss)}, per-piston parts cost more`);
     [330, 415, 494, 660].forEach((f, i) => setTimeout(() => sound(f, 0.3, 'triangle', f, 0.07), i * 70));
   } else if (u.excludes && L[u.id] === 1) {
@@ -31,17 +37,18 @@ function buildShop() {
   const shop = $('shop');
   shop.innerHTML = '';
   for (const g of GROUPS) {
-    const h = g.h = document.createElement('h2');
+    const h = groupHeads[g.id] = document.createElement('h2');
     h.textContent = g.name;
     h.style.setProperty('--g', `var(--${g.color})`);
     shop.append(h);
     UPGRADES.forEach((u, i) => {
       if (u.group !== g.id) return;
-      const row = u.row = document.createElement('button');
+      const row = shopRows[u.id] = document.createElement('button');
       row.className = 'row' + (u.max === 1 ? ' once' : '');
       row.style.setProperty('--g', `var(--${g.color})`);
       row.innerHTML = '<span class="k"></span><span class="n"></span><span class="c"></span><span class="d"></span>';
       row.firstChild.textContent = u.key;
+      row.children[1].append(u.name, document.createElement('b'));      // the level goes in the <b>
       row.onclick = () => buy(i);
       shop.append(row);
     });
@@ -60,30 +67,23 @@ function buildShop() {
 const _setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 const SHOP_FADE_MS = 1050; // keep in sync with the .row.fading animation (delay + duration) in style.css
 function refreshShop() {
-  const L = run.parts, { money, earned, knowhow, rebuildPoints: pts, rebuildSpan: [from, to] } = run;
-  const s = stats(L), now = performance.now(), done = [];
-  UPGRADES.forEach((u, i) => {
-    const row = u.row, [, n, c, d] = row.children;
-    const unlocked = isUnlocked(u, L), maxed = isMaxed(u, L), cost = costOf(u, L);
-    const lvl = u.id === 'cyl' || u.max === 1 ? '' : u.max ? `Lv ${L[u.id]}/${u.max}` : `Lv ${L[u.id]}`;
-    n.innerHTML = `${u.name}<b>${lvl}</b>`;
-    _setText(c, excludedBy(u, L) ? 'excluded' : !unlocked ? 'locked' : maxed ? (u.max === 1 ? 'fitted' : 'max') : '$' + fmt(cost));
-    const gain = u.cool && unlocked && !maxed && u.id !== 'ecu' ? engine.coolingGain(L, u.id) : 0;
-    const ex = excludedBy(u, L);
-    _setText(d, ex ? `Can't fit with the ${ex.name.toLowerCase()}`
-      : !unlocked ? `Needs ${u.needs}`
-      : gain >= 0.05 ? `${u.desc} · next: -${gain < 10 ? gain.toFixed(1) : Math.round(gain)} °C`
-      : u.now && (L[u.id] || u.id === 'cyl' || u.id === 'cam') ? `${u.desc} · ${u.now(s, L)}` : u.desc);
-    row.classList.toggle('locked', !unlocked);
+  const { earned, knowhow, rebuildPoints: pts, rebuildSpan: [from, to] } = run;
+  const now = performance.now(), offers = shopOffers(run, engine), done = [], shown = new Set();
+  for (const { part: u, status, affordable, level, price, text, summary } of offers) {
+    const row = shopRows[u.id], [, n, c, d] = row.children, maxed = status === 'maxed';
+    _setText(n.lastChild, level);
+    _setText(c, price);
+    _setText(d, text);
+    row.classList.toggle('locked', status === 'locked' || status === 'excluded');
     row.classList.toggle('maxed', maxed);
-    const fading = maxed && now - (u.fadeFrom || -Infinity) < SHOP_FADE_MS;
+    const fading = maxed && now - (fadeFrom[u.id] ?? -Infinity) < SHOP_FADE_MS;
     row.classList.toggle('fading', fading);
     row.classList.toggle('gone', maxed && !fading);
-    if (maxed && !fading) done.push(u);
-    row.classList.toggle('afford', unlocked && !maxed && money >= cost);
-  });
-  for (const g of GROUPS) g.h.classList.toggle('gone', UPGRADES.every(u => u.group !== g.id || u.row.classList.contains('gone')));
-  const fitted = $('fitted'), list = done.map(u => u.id === 'cyl' ? `${L.cyl} cylinders` : u.max === 1 ? u.name : `${u.name} ${L[u.id]}/${u.max}`).join(' · ');
+    if (maxed && !fading) done.push(summary); else shown.add(u.group);
+    row.classList.toggle('afford', affordable);
+  }
+  for (const g of GROUPS) groupHeads[g.id].classList.toggle('gone', !shown.has(g.id));
+  const fitted = $('fitted'), list = done.join(' · ');
   fitted.classList.toggle('gone', !done.length);
   _setText(fitted.lastChild, list);
   if (fitted.title !== list) fitted.title = list;

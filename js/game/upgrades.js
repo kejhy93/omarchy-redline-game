@@ -33,7 +33,8 @@ const pct = share => `${share < 0 ? '-' : '+'}${Math.round(Math.abs(share) * 100
 // The parts, in shop order. Every one is a physical piece that shows up in the drawing. `key` is its fixed
 // hotkey: digits for the first engine parts, the bottom letter row (Z…N) for cooling, the top row (W E T Y U I) for the
 // later block and fuel parts, the home row (A…J) for induction and exhaust, and K L , . for the drivetrain. Saves are keyed by id, so order is free.
-// `unlock` and `now` (the shop's current-value text) get the fitted parts; `now` also gets the engine's stats.
+// `unlock` gets the fitted parts. `now` writes the shop's current-value text from the engine's stats, the fitted parts and the
+// engine itself. The catalogue is frozen: what the shop says about a part right now is in offers.js.
 // `effects` holds what one level does, and is the only place those numbers live: the engine and the income add them up, and
 // `desc` gets them to write the shop text. Shares: 0.06 = 6% more per level, -0.04 = 4% less.
 //   torque, heat, cooling, idle      multiply the engine's own; see multiplier()
@@ -98,7 +99,7 @@ const UPGRADES = [
     now: (s, parts) => `fires ${sparkAdvance(parts)}° before TDC` },
   // ---- drivetrain: hold the rev and it climbs through the gears; each engaged gear adds to income
   { id: 'gbox', group: 'drive', key: 'K', name: 'Gearbox', effects: { gearIncome: 0.06 }, desc: e => `+1 gear: ${pct(e.gearIncome)} $ per gear while you hold the rev`, base: 4000, growth: 3, max: 4,
-    unlock: parts => parts.throttle >= 1, needs: 'Throttle pedal', now: (s, parts) => `${gearCount(parts)}-speed, in ${engine.gear || 'N'}` },
+    unlock: parts => parts.throttle >= 1, needs: 'Throttle pedal', now: (s, parts, engine) => `${gearCount(parts)}-speed, in ${engine.gear || 'N'}` },
   { id: 'scg', group: 'drive', key: 'L', name: 'Straight-cut gears', effects: { gearIncome: 0.02 }, desc: e => `${pct(e.gearIncome)} $ per gear, a loud gear whine`, base: 15000, growth: 1, max: 1,
     unlock: parts => parts.gbox >= 2, needs: 'Gearbox Lv 2' },
   { id: 'dog', group: 'drive', key: ',', code: 'Comma', name: 'Dog box', desc: 'Near-instant shifts, a clunk on every one', base: 25000, growth: 1, max: 1,
@@ -119,12 +120,14 @@ const UPGRADES = [
   { id: 'ic', group: 'cool', key: 'N', name: 'Intercooler', effects: { intercooling: -0.2 }, desc: e => `${pct(e.intercooling)} boost heat`, base: 20000, growth: 5, max: 3,
     unlock: parts => parts.turbo >= 1 || parts.sc >= 1, needs: 'a turbo or supercharger', now: s => `boost heat +${Math.round(s.turboHeat * 100)}%` },
 ];
-// each part's hotkey becomes a buy action (digits also answer on the numpad)
 for (const u of UPGRADES) {
-  u.cool = u.group === 'cool';
-  if (u.effects) u.desc = u.desc(u.effects);
-  ACTIONS[`buy_${u.id}`] = u.code ? [u.code] : /\d/.test(u.key) ? [`Digit${u.key}`, `Numpad${u.key}`] : [`Key${u.key}`];
+  if (u.effects) u.desc = u.desc(Object.freeze(u.effects));
+  Object.freeze(u);
 }
+for (const g of GROUPS) Object.freeze(g);
+Object.freeze(GROUPS); Object.freeze(UPGRADES);
+// the key codes a part's hotkey answers to: digits also answer on the numpad
+const hotkeyCodes = ({ key, code }) => code ? [code] : /\d/.test(key) ? [`Digit${key}`, `Numpad${key}`] : [`Key${key}`];
 // the effects of each part that has any, by part id
 const EFFECTS = Object.fromEntries(UPGRADES.filter(u => u.effects).map(u => [u.id, u.effects]));
 // the parts behind each multiplied figure, as [part id, share per level]: gathered once, since the engine asks every step
@@ -140,7 +143,9 @@ const freshLevels = () => Object.fromEntries(UPGRADES.map(u => [u.id, u.id === '
 // the buying rules for a part, given the levels already fitted
 const isMaxed = (u, parts) => u.max !== undefined && parts[u.id] >= u.max;
 const excludedBy = (u, parts) => u.excludes && parts[u.excludes] > 0 ? UPGRADES.find(x => x.id === u.excludes) : null;
-const isUnlocked = (u, parts) => !excludedBy(u, parts) && (!u.unlock || u.unlock(parts));
+// where a part stands: 'maxed', 'excluded' (by the part in its place), 'locked' (needs another part first) or 'open'.
+// Buying and the shop both go by this.
+const statusOf = (u, parts) => isMaxed(u, parts) ? 'maxed' : excludedBy(u, parts) ? 'excluded' : u.unlock && !u.unlock(parts) ? 'locked' : 'open';
 // each extra cylinder needs its own copy of a per-piston part, so those get pricier (bought levels are kept)
 const pistonCost = parts => 1 + 0.4 * (parts.cyl - 1);
 const costOf = (u, parts) => u.base * Math.pow(u.growth, u.id === 'cyl' ? parts.cyl - 1 : parts[u.id]) * (u.perPiston ? pistonCost(parts) : 1);

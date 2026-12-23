@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
 const source = ['engine.js', 'upgrades.js', 'income.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { UPGRADES, freshLevels, stats, torqueAt, hotLine, gearBonus, pct } = vm.runInNewContext(`const ACTIONS = {};\n${source}\n;({ UPGRADES, freshLevels, stats, torqueAt, hotLine, gearBonus, pct })`);
+const { UPGRADES, freshLevels, stats, torqueAt, hotLine, gearBonus, pct } = vm.runInNewContext(`${source}\n;({ UPGRADES, freshLevels, stats, torqueAt, hotLine, gearBonus, pct })`);
 
 const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-9, `${message}: ${actual}, not ${expected}`);
 const redlineTorque = parts => { const s = stats(parts); return torqueAt(parts, s, 1, s.redline); };

@@ -4,8 +4,7 @@
 // what every new run starts with on screen, after a rebuild or a wipe
 function freshRun() {
   score = 0; income.forget(); rebuildSeen = -1;
-  for (const u of UPGRADES) u.fadeFrom = 0; // a new run starts with no pending shop fade-outs
-  appear = [1, 0, 0, 0, 0, 0, 0, 0];
+  forgetFades();                       // a new run starts with no pending shop fade-outs
   startEngine({ crankScale: 1.6 });    // a freshly built engine cranks a little longer
   showBest();
 }
@@ -13,7 +12,6 @@ function freshRun() {
 function reset() {
   const { resumed, temp } = run.load();
   score = run.earned; income.forget(); rebuildSeen = -1;
-  appear = Array.from({ length: 8 }, (_, i) => i < run.parts.cyl ? 1 : 0);
   startEngine({ temp: temp ?? AMBIENT });
   showBest();
   $('start-word').textContent = resumed ? 'to fire it back up' : 'to start the engine';
@@ -21,6 +19,7 @@ function reset() {
 
 function startEngine(options) {
   engine.start(run.parts, options);
+  motion.start(run.parts);
   forgetEngineEvents();
 }
 
