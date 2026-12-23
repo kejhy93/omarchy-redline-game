@@ -6,7 +6,7 @@ function update(dt) {
   // While the sound engine is still loading the crank waits for it, so the start is heard.
   const events = engine.step(dt, run.parts, { rev: isHeld('action') || revPointer || revButton, holdCrank: enginePending() });
   for (const event of events) {
-    if (event === 'caught') for (let i = 0; i < 6; i++) puffs.push({ x: 0, y: 0, vx: 0.8 + random() * 1.5, vy: -0.3 - random() * 0.8, life: 0, max: 1.6 + random() });
+    if (event === 'caught') motion.caught(random);
     else if (event === 'upshift') { if (run.parts.dog) shake = Math.max(shake, 0.03); }
     else hearEngine(event);
   }
