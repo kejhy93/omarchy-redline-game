@@ -174,6 +174,10 @@ function createEngine(random) {
     const fanWork = fanOn ? clamp((temp - 50) / 60, 0, 1) : 0;
     // knock: hot coolant, lots of spark advance or compression, and load; better fuel pushes it back
     const knockAt = 95 - 4 * parts.comp + 5 * parts.race;
+    // valves float by the RPM you see, gears and all; the torque this costs goes by the plain RPM, so in a high gear the
+    // two can differ for a moment
+    const seen = { rpm: crank.rpm, top: crank.rpm / stats(parts).redline, throttle, temp };
+    const valveFloat = crankLeft > 0 ? 0 : faultLosses(parts, seen).float / FAULT_MAX;
     return {
       turning,
       cold: coldness(),                                   // 1 = stone cold, 0 = warmed up
@@ -181,6 +185,7 @@ function createEngine(random) {
       boiling: clamp((temp - (hot - 3)) / 15, 0, 1),      // steam and bubbling, from just under the hot line
       knock: crankLeft > 0 ? 0 : clamp((temp - knockAt) / 20, 0, 1) * Math.min(1, parts.spark / 5 + 0.25 * parts.comp) * (0.3 + 0.7 * throttle),
       misfire: totalLoss(losses, fault => fault.misfires),   // the share of firings that make no power
+      valveFloat,                                         // how far the valves lag the cam: 1 = as bad as it gets
       wastegate: parts.wg && parts.turbo ? clamp((boost - 0.75) / 0.25, 0, 1) : 0,   // how far open
       fanWork,                                            // 0 at its slowest turn, 1 flat out
       fanSpeed: fanOn ? 3 + 9 * fanWork : 0,              // radians per second: 0 when stopped, else 3 to 12

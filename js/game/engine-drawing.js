@@ -315,8 +315,10 @@ function drawBlock({ c, strokeRect, line, fill, coolHot, coolCold, n, end }) {
   c.fillRect(-S / 2 + 0.1, -4.5, end + S - 0.2, 0.12);
 }
 
+// how strongly floating valves glow, 0 to 1: it can be seen by the time the player is told of the fault, then grows
+const floatGlow = float => 0.25 * Math.min(1, float * FAULT_MAX / FAULT_SHOWS_AT) + 0.55 * float;
 // bore, head, valves, cams, spark, piston, rod and crank web of each one
-function drawCylinders({ c, px, strokeRect, circle, poly, label, L, fg, line, fill2, n, bw, phaseOf, misses, clock, appear }) {
+function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, line, fill2, n, bw, phaseOf, misses, clock, appear }) {
   const base = 0.22 - 0.01 * Math.min(L.cam, 6);      // a sport cam's base circle is smaller, so its lobe lifts more
   for (let i = 0; i < n; i++) {
     const x = i * S, a = appear[i];
@@ -343,13 +345,22 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, fg, line, fi
     strokeRect(x - S / 2 + 0.06, -5.9, S - 0.12, 1.3, fill2, line, 2);
     // valves: exhaust opens 180–360, intake 360–540
     const ov = valveOverlap(L) / 2;                                   // exhaust closes late, intake opens early
-    const lift = (start, len) => { const t = (((phase - start) % 720) + 720) % 720; return t < len ? Math.sin(t / len * Math.PI) * 0.32 : 0; };
+    const lift = (start, len) => { const t = (((phase - start) % 720) + 720) % 720; return t < len ? Math.sin(t / len * Math.PI) * 0.32 : bounce(t - len); };
+    // floating valves come off the cam: they bounce twice on their seats after closing, and glow red
+    const bounce = late => late < 160 ? Math.abs(Math.sin(late / 80 * Math.PI)) * 0.24 * now.valveFloat * (1 - late / 160) : 0;
     const exLift = lift(180 - ov, 180 + 2 * ov), inLift = lift(360 - ov, 180 + 2 * ov);
     for (const [vx, lift, col] of [[x - bw * 0.27, inLift, P.cyan], [x + bw * 0.27, exLift, P.orange]]) {
+      if (now.valveFloat > 0) poly([[vx, -6.25 + lift], [vx, -4.62 + lift]], rgba(P.red, floatGlow(now.valveFloat)), px(9));
       c.strokeStyle = col; c.lineWidth = px(2.5); c.beginPath();
       c.moveTo(vx, -6.25 + lift); c.lineTo(vx, -4.62 + lift);
       c.moveTo(vx - 0.26, -4.6 + lift); c.lineTo(vx + 0.26, -4.6 + lift);
       c.stroke();
+      // stiffer springs: a coil round the stem, squeezed as the valve opens, with more turns at every level and a retainer on top
+      if (L.springs) {
+        const from = -6.14 + lift, turns = 3 + 2 * L.springs;
+        poly(Array.from({ length: turns + 1 }, (_, k) => [vx + (k % 2 ? 0.17 : -0.17), from + (-5.3 - from) * k / turns]), P.yellow, px(1.5));
+        poly([[vx - 0.2, from], [vx + 0.2, from]], L.springs >= 3 ? P.accent : fg, px(3));
+      }
       // cam lobe above the valve, turning at half crank speed
       const ca = (phase - (col === P.cyan ? 450 : 270)) * Math.PI / 360 + Math.PI / 2;   // lobe points at the valve mid-lift
       c.save(); c.translate(vx, -6.65); c.rotate(ca);
@@ -393,7 +404,7 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, fg, line, fi
 }
 
 // iridium plugs: a bright threaded shank down through each head to a fine tip in the chamber, with more thread every level
-function drawIridiumPlugs({ c, px, strokeRect, poly, label, L, fg, n, appear }) {
+function drawIridiumPlugs({ c, px, strokeRect, poly, label, L, fg, n, end2, appear }) {
   if (!L.plugs) return;
   const metal = mix(fg, P.cyan, 0.5), turns = 2 + 2 * L.plugs;
   for (let i = 0; i < n; i++) {
@@ -406,7 +417,22 @@ function drawIridiumPlugs({ c, px, strokeRect, poly, label, L, fg, n, appear }) 
     poly([[x, -4.9], [x, -4.66]], metal, 0.05);
   }
   c.globalAlpha = 1;
-  label(`IRIDIUM ${L.plugs}`, -S / 2 - 0.15, -6.25, metal, 9, 'right');
+  label(`IRIDIUM ${L.plugs}`, end2 + 0.15, -5.35, metal, 9, 'left');
+}
+
+// a coil on top of every plug, between the cams: a turn more of winding with every level
+function drawCoilPacks({ c, px, strokeRect, label, L, fill2, n, appear }) {
+  if (!L.coils) return;
+  for (let i = 0; i < n; i++) {
+    const x = i * S;
+    c.globalAlpha = appear[i];
+    strokeRect(x - 0.12, -6.95, 0.24, 0.8, fill2, P.yellow, 1.5);
+    c.strokeStyle = P.yellow; c.lineWidth = px(1.2); c.beginPath();
+    for (let k = 0; k <= L.coils; k++) { const y = -6.8 + 0.5 * k / L.coils; c.moveTo(x - 0.12, y + 0.05); c.lineTo(x + 0.12, y - 0.05); }
+    c.stroke();
+  }
+  c.globalAlpha = 1;
+  label('COILS', -S / 2 - 0.15, -6.05, P.yellow, 9, 'right');
 }
 
 // one per cylinder, angled into the intake side of its head: fatter with every level, spraying on the intake stroke
@@ -560,6 +586,6 @@ function drawEcu({ c, px, strokeRect, circle, label, L, derate, fg, fill2 }) {
 const ENGINE_LAYERS = [
   drawCoolingPipes, drawRadiator, drawFan, drawWaterPump, drawOilCooler, drawSteam, drawExhaust, drawCatAndMuffler,
   drawWastegate, drawPuffs, drawTurbo, drawSupercharger, drawIntercooler, drawBlowOffValve, drawBlock, drawCylinders,
-  drawIridiumPlugs, drawInjectors, drawCrankcase, drawFlywheel, drawFuelRail, drawColdAirIntake, drawThrottleBodies, drawSolidMounts,
+  drawIridiumPlugs, drawInjectors, drawCoilPacks, drawCrankcase, drawFlywheel, drawFuelRail, drawColdAirIntake, drawThrottleBodies, drawSolidMounts,
   drawGearbox, drawThrottleBody, drawEcu,
 ];

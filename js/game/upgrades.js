@@ -22,6 +22,7 @@ const GROUPS = [
 const SC_TYPES = ['Roots', 'Twin-screw', 'Centrifugal'];
 const scType = lv => SC_TYPES[lv >= 6 ? 2 : lv >= 3 ? 1 : 0];
 const HEADER_TYPES = ['cast manifold', '4-1 headers', 'tri-Y headers', 'equal-length headers'];
+const SPRING_TYPES = ['stock springs', 'stiffer springs', 'dual springs', 'titanium retainers'];
 const FUEL_TYPES = ['pump 91', 'pump 98', 'E85', 'race fuel'];
 const compressionRatio = parts => `${(9.5 + parts.comp).toFixed(1)}:1`;
 const sparkAdvance = parts => 5 * parts.spark;       // degrees before TDC
@@ -97,8 +98,11 @@ const UPGRADES = [
   // ---- valvetrain & ignition
   { id: 'cam', group: 'valve', key: '8', name: 'Sport camshaft', effects: { idle: 0.1 }, desc: e => `${pct(e.idle)} idle RPM`, base: 25, growth: 1.2,
     now: s => s.idleRaw > s.redline ? 'held back by the redline' : `idles at ${Math.round(s.idle)} rpm` },
+  { id: 'springs', group: 'valve', name: 'Valve springs', fixes: 'float', effects: { faultLoss: -0.3 }, desc: e => `${pct(e.faultLoss)} valve float`, base: 6000, growth: 4, max: 3,
+    now: (s, parts) => SPRING_TYPES[parts.springs] },
   { id: 'overlap', group: 'valve', key: '9', name: 'Valve overlap', effects: { torque: 0.06 }, desc: e => `${pct(e.torque)} torque`, base: 150, growth: 2.4, max: 4,
     unlock: parts => parts.cam >= 3, needs: 'Sport camshaft Lv 3', now: (s, parts) => `${valveOverlap(parts)}° both valves open` },
+  { id: 'coils', group: 'valve', name: 'Coil packs', fixes: 'weakspark', effects: { faultLoss: -0.3 }, desc: e => `${pct(e.faultLoss)} weak spark`, base: 12000, growth: 4, max: 3 },
   { id: 'spark', group: 'valve', key: '0', name: 'Spark advance', effects: { torque: 0.06, heat: -0.04 }, desc: e => `${pct(e.torque)} torque, ${pct(e.heat)} heat`, base: 40, growth: 2.2, max: 5,
     now: (s, parts) => `fires ${sparkAdvance(parts)}° before TDC` },
   { id: 'plugs', group: 'valve', name: 'Iridium plugs', fixes: 'blowout', effects: { faultLoss: -0.3 }, desc: e => `${pct(e.faultLoss)} blown sparks`, base: 4000, growth: 3, max: 3 },

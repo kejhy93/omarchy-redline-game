@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
 const files = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'run.js', 'offers.js', 'income.js'];
-const NAMES = '{ UPGRADES, FAULTS, FAULT_MAX, FAULT_SHOWS_AT, createEngine, createRun, createIncome, memoryStore, shopOffers, freshLevels, faultLosses, totalLoss, stats }';
+const NAMES = '{ UPGRADES, FAULTS, FAULT_MAX, FAULT_SHOWS_AT, createEngine, createRun, createIncome, memoryStore, shopOffers, freshLevels, faultLosses, totalLoss, stats, torqueAt }';
 const load = change => vm.runInNewContext(`${change(files.map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n'))}\n;(${NAMES})`);
 const real = load(source => source);
 // The rules are tested on made-up faults and parts, so tuning a real one can't break them
@@ -163,5 +163,68 @@ test('one more level of boost or compression pays off, whatever sparks it blows 
   for (const id of ['turbo', 'sc', 'comp']) for (let boost = 0; boost < 30; boost++) for (let comp = 0; comp < 3; comp++) for (const plugs of [0, 3]) {
     const was = { ...real.freshLevels(), [id === 'sc' ? 'sc' : 'turbo']: boost, comp, plugs };
     assert.ok(torque({ ...was, [id]: was[id] + 1 }) > torque(was) * 1.01, `${id} from ${JSON.stringify({ boost, comp, plugs })}`);
+  }
+});
+
+test('valve float comes from revs alone: none at stock or idle, more with every crank level, eased by springs', () => {
+  const { stats, freshLevels, faultLosses } = real;
+  const float = (levels, throttle = 1) => {
+    const parts = { ...freshLevels(), ...levels }, s = stats(parts), rpm = throttle ? s.redline : s.idle;
+    return faultLosses(parts, { rpm, top: rpm / s.redline, throttle, temp: 90 }).float;
+  };
+  assert.equal(float({ crank: 9 }), 0);
+  assert.equal(float({ crank: 25, cam: 20 }, 0), 0);
+  assert.ok(float({ crank: 10 }) > 0.01 && float({ fly: 15 }) > 0.01);
+  assert.ok(float({ crank: 15 }) > float({ crank: 10 }));
+  near(float({ crank: 40 }), FAULT_MAX, 'the limit');
+  near(float({ crank: 40, springs: 3 }), FAULT_MAX * 0.1, 'with every level of springs');
+});
+
+test('a higher redline still makes more power, whatever the valves do', () => {
+  const { stats, freshLevels, faultLosses, torqueAt, totalLoss } = real;
+  const power = crank => {
+    const parts = { ...freshLevels(), crank }, s = stats(parts);
+    return torqueAt(parts, s, 1, s.redline) * s.redline * (1 - totalLoss(faultLosses(parts, { rpm: s.redline, top: 1, throttle: 1, temp: 90 })));
+  };
+  for (let crank = 0; crank < 60; crank++) assert.ok(power(crank + 1) > power(crank), `level ${crank + 1}`);
+});
+
+test('the valves are seen and heard floating at the RPM on show, whatever the gear', () => {
+  const { createEngine, freshLevels } = real, cooled = { throttle: 1, rad: 40, fan: 30, pump: 30, oil: 30 };
+  const watch = (levels, seconds, each) => {
+    const parts = { ...freshLevels(), ...cooled, ...levels }, engine = createEngine(() => 0.5);
+    engine.start(parts);
+    for (let i = 0; i < (seconds + 20) * 120; i++) {
+      engine.step(1 / 120, parts, { rev: i > 20 * 120 });
+      each(engine, engine.conditions(parts).valveFloat, i / 120 - 20);
+    }
+    return engine.conditions(parts).valveFloat;
+  };
+  let floated = 0;
+  const bare = watch({ crank: 20 }, 40, (engine, float, revving) => { if (engine.cranking || revving < 0) assert.equal(float, 0); });
+  const eased = watch({ crank: 20, springs: 2 }, 40, () => {});
+  assert.ok(bare > 0.3 && eased > 0 && eased < bare / 2, `${bare}, then ${eased} with springs`);
+  watch({ crank: 12, gbox: 4 }, 60, (engine, float) => { if (float > 0) { floated++; assert.ok(engine.rpm > 5500, `${float} at ${engine.rpm} rpm`); } });
+  assert.ok(floated > 100);
+});
+
+test('weak spark follows the firing rate: high RPM and many cylinders, and coil packs ease it', () => {
+  const { freshLevels, faultLosses, FAULT_MAX } = real;
+  const loss = (levels, rpm) => faultLosses({ ...freshLevels(), ...levels }, { ...FLAT_OUT, rpm }).weakspark;
+  assert.equal(loss({}, 12000), 0);                              // one cylinder keeps up, even at 12000 rpm
+  assert.equal(loss({ cyl: 4 }, 6000), 0);
+  assert.ok(loss({ cyl: 4 }, 7000) > 0.01);
+  near(loss({ cyl: 8 }, 6000), loss({ cyl: 6 }, 8000), 'the same firing rate');
+  near(loss({ cyl: 4 }, 12250), FAULT_MAX / 2, 'halfway to the limit');
+  near(loss({ cyl: 8 }, 20000), FAULT_MAX, 'far past the limit');
+  near(loss({ cyl: 8, coils: 3 }, 20000), FAULT_MAX * 0.1, 'with every coil pack');
+  assert.equal(real.FAULTS.find(f => f.id === 'weakspark').misfires, true);                      // so it is heard
+});
+
+test('more RPM still pays off all the way through weak spark, with or without coil packs', () => {
+  for (const coils of [0, 3]) for (const cyl of [2, 4, 6, 8]) {
+    const parts = { ...real.freshLevels(), cyl, coils };
+    const power = rpm => rpm * (1 - real.faultLosses(parts, { ...FLAT_OUT, rpm }).weakspark);      // at the same torque
+    for (let rpm = 1000; rpm < 30000; rpm += 200) assert.ok(power(rpm + 200) > power(rpm), `${cyl} cylinders at ${rpm} rpm`);
   }
 });
