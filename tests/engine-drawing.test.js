@@ -14,17 +14,36 @@ const source = ['engine.js', 'upgrades.js', 'colors.js', 'engine-drawing.js'].ma
 const { drawEngine, layout, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy } =
   vm.runInNewContext(`${STUBS}\n${source}\n;({ drawEngine, layout, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy })`);
 
-// everything drawn for an engine with these parts, as text: each canvas call, each style set, and the labels
-function picture(levels, crankDeg) {
-  const parts = { ...freshLevels(), ...levels }, engine = createEngine(() => 0.5), drawn = [];
-  engine.start(parts);
+// A canvas that notes each fill and stroke it is asked for, with the path, the transform and the style it had then. Paint nobody
+// could see, at zero opacity, is left out. What covers what is not checked: that needs real pixels, so a browser.
+function recordingCanvas() {
+  const shapes = [], style = { globalAlpha: 1 };
+  let shape = [], moved = [];
+  const paint = (name, args, colour) => {
+    if (style.globalAlpha > 0 && !/,0\)$/.test(colour)) shapes.push(JSON.stringify([name, args, name.endsWith('Rect') ? [] : shape, moved, style]));
+  };
+  const calls = {
+    beginPath: () => { shape = []; }, save() {}, restore: () => { moved = []; },
+    translate: (...args) => { moved.push(['translate', ...args]); }, rotate: (...args) => { moved.push(['rotate', ...args]); },
+    setLineDash: dash => { style.dash = dash; },
+    createLinearGradient: (...line) => { const stops = []; return { line, stops, addColorStop: (...stop) => stops.push(stop) }; },
+    ...Object.fromEntries(['fill', 'fillRect'].map(name => [name, (...args) => paint(name, args, style.fillStyle)])),
+    ...Object.fromEntries(['stroke', 'strokeRect'].map(name => [name, (...args) => paint(name, args, style.strokeStyle)])),
+  };
   const c = new Proxy({}, {
-    get: (_, name) => (...args) => { drawn.push([name, ...args]); return { addColorStop: (...stop) => drawn.push(['stop', ...stop]) }; },
-    set: (_, name, value) => { drawn.push([name, value]); return true; },
+    get: (_, name) => calls[name] ?? ((...args) => { shape.push([name, ...args]); }),      // the rest build the path
+    set: (_, name, value) => { style[name] = value; return true; },
   });
+  return { c, shapes };
+}
+
+// the shapes and the labels drawn for an engine with these parts
+function picture(levels, crankDeg) {
+  const parts = { ...freshLevels(), ...levels }, engine = createEngine(() => 0.5), { c, shapes } = recordingCanvas();
+  engine.start(parts);
   const motion = { crankDeg, flow: 0, fanAngle: 0, turboAngle: 0, clock: 0, puffs: [], steam: [], appear: Array(8).fill(1) };
   const labels = drawEngine(c, { engine, L: parts, now: engine.conditions(parts), lay: layout(parts), px: n => n / 40, motion });
-  return JSON.stringify([drawn, labels]);
+  return { shapes, labels };
 }
 
 // what has to be fitted before a part can be, as far as it matters to the drawing
@@ -34,7 +53,7 @@ const NEEDS = {
   gbox: { throttle: 1 }, scg: { throttle: 1, gbox: 2 }, dog: { throttle: 1, gbox: 2, scg: 1 },
 };
 // two moments of the cycle: the first cylinder burning, and on its intake stroke
-const cycle = levels => picture(levels, 100) + picture(levels, 400);
+const cycle = levels => JSON.stringify([picture(levels, 100), picture(levels, 400)]);
 const fit = part => ({ ...NEEDS[part.id], [part.id]: part.id === 'cyl' ? 2 : 1 });
 
 test('every part in the catalogue shows, alone and next to any other part', () => {
@@ -52,12 +71,20 @@ test('every part in the catalogue shows, alone and next to any other part', () =
 
 test('solid mounts and the gearbox show with any throttle, or none', () => {
   for (const throttle of [{}, { throttle: 1 }, { throttle: 1, itb: 1 }]) {
-    const drawn = picture({ ...throttle, gbox: 2, scg: 1, mounts: 1 }, 0);
-    for (const text of ['SOLID MOUNTS', '4-SPEED', 'STRAIGHT-CUT']) assert.ok(drawn.includes(text), `${text} with ${JSON.stringify(throttle)}`);
+    const bare = picture(throttle, 0);
+    for (const [levels, text] of [[{ mounts: 1 }, 'SOLID MOUNTS'], [{ gbox: 2 }, '4-SPEED']]) {
+      const { shapes, labels } = picture({ ...throttle, ...levels }, 0), about = `${text} with ${JSON.stringify(throttle)}`;
+      assert.ok(shapes.length > bare.shapes.length, `no shape: ${about}`);
+      assert.ok(labels.some(l => l.text === text), `no label: ${about}`);
+    }
   }
 });
 
-test('injectors spray on the intake stroke only', () => {
-  const calls = crankDeg => JSON.parse(picture({ inj: 1 }, crankDeg))[0].length;
-  assert.ok(calls(450) > calls(600));
+test('injectors show all the time, and spray on the intake stroke only', () => {
+  // what injectors add to the same moment without them, so nothing else on the intake stroke counts
+  const added = crankDeg => picture({ inj: 1 }, crankDeg).shapes.length - picture({}, crankDeg).shapes.length;
+  const still = added(600);
+  assert.ok(still > 0);
+  assert.ok(added(450) > still);
+  for (const crankDeg of [0, 180, 350, 550]) assert.equal(added(crankDeg), still, `at ${crankDeg}°`);
 });
