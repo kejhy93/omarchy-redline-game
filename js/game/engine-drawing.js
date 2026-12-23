@@ -11,7 +11,7 @@ const layout = L => {
 
 // `now`: engine.conditions()
 function render2D(dt, now) {
-  const L = run.parts, motion = { crankDeg, flow, fanAngle, turboAngle, clock, puffs, steam, appear };
+  const L = run.parts;
   const c = ctx, W = cv.width, H = cv.height;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.fillStyle = P.background;
@@ -43,7 +43,7 @@ function render2D(dt, now) {
     c.stroke();
   }
 
-  const labels = drawEngine(c, { engine, L, now, lay, px, motion });
+  const labels = drawEngine(c, { engine, L, now, lay, px, motion: { ...motion, clock } });
 
   // labels in screen space so they stay crisp
   c.setTransform(1, 0, 0, 1, 0, 0);
