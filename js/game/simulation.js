@@ -1,6 +1,14 @@
 'use strict';
 
 // ---- simulation --------------------------------------------------------------------------------
+// Faults showing up for the first time in this run: their parts reach the shop at once, and the player is told in turn.
+function noticeFaults() {
+  for (const { id, notice } of FAULTS) {
+    if (!(engine.losses[id] >= FAULT_SHOWS_AT) || !run.noteFault(id)) continue;
+    notify(`${notice} · new in the shop: ${CURES[id].map(u => u.name.toLowerCase()).join(', ')}`);
+  }
+}
+
 // One step of the game: run the engine, react to what it did, earn, and answer the keys.
 function update(dt) {
   // While the sound engine is still loading the crank waits for it, so the start is heard.
@@ -10,12 +18,7 @@ function update(dt) {
     else if (event === 'upshift') { if (run.parts.dog) shake = Math.max(shake, 0.03); }
     else hearEngine(event);
   }
-  for (const { id, notice } of FAULTS) {
-    if (clock <= toastUntil) break;                        // one at a time: the next is noted once this toast has been read
-    if (!(engine.losses[id] >= FAULT_SHOWS_AT) || !run.noteFault(id)) continue;
-    toast(`${notice} · new in the shop: ${CURES[id].map(u => u.name.toLowerCase()).join(', ')}`);
-    sound(330, 0.25, 'triangle', 247, 0.07);
-  }
+  noticeFaults();
   income.earn(dt, engine, run);
   score = run.earned;
   const pts = run.rebuildPoints;
