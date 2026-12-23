@@ -10,12 +10,14 @@ const load = change => vm.runInNewContext(`${change(files.map(f => fs.readFileSy
 const real = load(source => source);
 // The rules are tested on made-up faults and parts, so tuning a real one can't break them
 const standIn = (faults, parts = '') => load(source => source
-  .replace(/const FAULTS = \[[^]*?\n\];/, `const FAULTS = [${faults}\n];`)
+  .replace(/const FAULTS = \[[^]*?\n\];/, `const FAULTS = [${faults}
+    { id: 'knock', name: 'knock', notice: 'Knocking', strain: () => 0 },          // the engine asks for this one by name
+];`)
   .replace(/^.*\bfixes: '.*\n(?:    .*\n)*/gm, '')
   .replace('const UPGRADES = [', `const UPGRADES = [${parts}`));
-// 'rattle' takes 10% per bore level, and 'stall' drops firings, 4% flat out
+// 'rattle' takes 10% per bore level but still heats the coolant, and 'stall' drops firings, 4% flat out
 const { UPGRADES, FAULT_MAX, createEngine, createRun, memoryStore, shopOffers, freshLevels, faultLosses, totalLoss } = standIn(`
-    { id: 'rattle', name: 'rattle', notice: 'Rattling', strain: parts => 0.1 * parts.bore },
+    { id: 'rattle', name: 'rattle', notice: 'Rattling', heats: true, strain: parts => 0.1 * parts.bore },
     { id: 'stall', name: 'stall', notice: 'Stalling', misfires: true, strain: (parts, at) => 0.04 * at.throttle - 0.001 },`, `
     { id: 'damper', group: 'block', name: 'Damper', fixes: 'rattle', effects: { faultLoss: -0.3 }, desc: e => \`\${pct(e.faultLoss)} rattle\`, base: 100, growth: 2, max: 3 },
     { id: 'starter', group: 'block', name: 'Starter', fixes: 'stall', effects: { faultLoss: -0.5 }, desc: e => \`\${pct(e.faultLoss)} stalling\`, base: 100, growth: 2, max: 1 },`);
@@ -52,6 +54,20 @@ test('the engine loses that torque and power, but not while it cranks', () => {
   const eased = run({ bore: 2, damper: 3, rad: 20 }), bare = run({ bore: 2, rad: 20 });
   near(bare.torque / eased.torque, 0.8 / 0.98, 'torque');
   near(bare.power / eased.power, 0.8 / 0.98, 'power');
+});
+
+test('a fault takes its heat along with its torque, unless it still heats the coolant', () => {
+  const heatPerTorque = levels => {
+    const parts = build({ throttle: 1, rad: 20, ...levels }), engine = createEngine(() => 0.5);
+    engine.start(parts);
+    for (let i = 0; i < 20 * 120; i++) engine.step(1 / 120, parts, { rev: true });
+    return [engine.heatGen / engine.power / (1 + 0.8 * engine.throttle), engine.losses];
+  };
+  const [stalling, none] = heatPerTorque({}), [both, losses] = heatPerTorque({ bore: 2 });
+  assert.ok(none.rattle === 0 && none.stall > 0.03);
+  near(losses.rattle, 0.2, 'the fault that heats');
+  near(both / stalling, 1 / 0.8, 'heat for each kW');
+  near(stalling, 1, 'heat for each kW with only the one that does not');
 });
 
 test('only faults that drop firings count as misfires', () => {
@@ -130,6 +146,41 @@ test('the cooling estimate comes true when the loss changes with the RPM cooling
 });
 
 // ---- the real faults
+
+test('the cooling estimate comes true for an engine that knocks, while the ECU cuts and below the hot line', () => {
+  const { createEngine, freshLevels } = real;
+  const base = { ...freshLevels(), cyl: 4, bore: 20, inj: 14, crank: 9, throttle: 1, spark: 5, comp: 3, turbo: 3, fan: 13, oil: 11, pump: 9 };
+  for (const [levels, cutting] of [[{ rad: 20 }, true], [{ rad: 66, fan: 25 }, false]]) {
+    const parts = { ...base, ...levels }, engine = createEngine(() => 0.5), { rad } = parts;
+    const settle = fitted => { for (let i = 0; i < 180 * 60; i++) engine.step(1 / 60, fitted, { rev: true }); return engine.temp; };
+    engine.start(parts);
+    const was = settle(parts), gain = engine.coolingGain(parts, 'rad'), about = `at ${was} °C, losing ${engine.losses.knock}`;
+    assert.ok(engine.losses.knock > 0.002 && (engine.derate < 1) === cutting, about);
+    const got = was - settle({ ...parts, rad: rad + 1 });
+    assert.ok(gain > 0 && Math.abs(got - gain) < 0.002, `promised ${gain}, got ${got}, ${about}`);
+  }
+});
+
+test('all four faults at once: the coolant settles, cooling does what it promises, and every fix gives power back', () => {
+  const { createEngine, freshLevels, UPGRADES } = real;
+  const parts = { ...freshLevels(), cyl: 6, bore: 20, inj: 14, crank: 26, throttle: 1, spark: 5, comp: 2, turbo: 4, rad: 30, fan: 24, oil: 22, pump: 20 };
+  const settled = fitted => {
+    const engine = createEngine(() => 0.5);
+    engine.start(fitted, { temp: 90 });
+    for (let i = 0; i < 180 * 60; i++) engine.step(1 / 60, fitted, { rev: true });
+    return engine;
+  };
+  const engine = settled(parts), { temp, power } = engine, gain = engine.coolingGain(parts, 'rad');
+  assert.ok(Object.values(engine.losses).every(loss => loss > 0.005), JSON.stringify([temp, engine.losses]));
+  for (let i = 0; i < 10 * 60; i++) { engine.step(1 / 60, parts, { rev: true }); assert.ok(Math.abs(engine.temp - temp) < 0.001); }
+  const got = temp - settled({ ...parts, rad: parts.rad + 1 }).temp;
+  assert.ok(gain > 0 && Math.abs(got - gain) < 0.002, `promised ${gain}, got ${got}`);
+  for (const { id } of UPGRADES.filter(u => u.fixes)) assert.ok(settled({ ...parts, [id]: 1 }).power > power, id);
+});
+
+test('only knock heats the coolant with the torque it takes', () => {
+  assert.deepEqual([...real.FAULTS].filter(f => f.heats).map(f => f.id), ['knock']);
+});
 
 test('a new engine has no faults, idling or flat out', () => {
   for (const throttle of [0, 1]) for (const temp of [20, 90]) {

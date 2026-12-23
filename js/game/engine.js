@@ -156,9 +156,10 @@ function createEngine(random) {
     }
     // faults go by the plain RPM too, and there are none until it fires
     losses = crankLeft > 0 ? {} : faultLosses(parts, { rpm: econRpm, top: econRpm / s.redline, throttle, temp });
-    torque = torqueAt(parts, s, throttle, econRpm) * (1 - totalLoss(losses));
+    const healthy = torqueAt(parts, s, throttle, econRpm);   // the torque without faults
+    torque = healthy * (1 - totalLoss(losses));
     power = torque * econRpm / 9549;
-    heatGen = power * s.heatRatio * (1 + 0.8 * throttle);
+    heatGen = healthy * econRpm / 9549 * (1 - heatSpared(losses)) * s.heatRatio * (1 + 0.8 * throttle);
     heatOut = s.K * (temp - AMBIENT);
     const teq = AMBIENT + heatGen / s.K;
     temp = Math.min(150, temp + (teq - temp) * (1 - Math.exp(-dt / 5)));
@@ -172,8 +173,6 @@ function createEngine(random) {
   function conditions(parts) {
     const turning = crank.rpm > 30, hot = hotLine(parts), fanOn = parts.fan > 0 && turning;
     const fanWork = fanOn ? clamp((temp - 50) / 60, 0, 1) : 0;
-    // knock: hot coolant, lots of spark advance or compression, and load; better fuel pushes it back
-    const knockAt = 95 - 4 * parts.comp + 5 * parts.race;
     // valves float by the RPM you see, gears and all; the torque this costs goes by the plain RPM, so in a high gear the
     // two can differ for a moment
     const seen = { rpm: crank.rpm, top: crank.rpm / stats(parts).redline, throttle, temp };
@@ -183,7 +182,7 @@ function createEngine(random) {
       cold: coldness(),                                   // 1 = stone cold, 0 = warmed up
       overheating: temp > hot,                            // past the hot line, so the ECU is cutting
       boiling: clamp((temp - (hot - 3)) / 15, 0, 1),      // steam and bubbling, from just under the hot line
-      knock: crankLeft > 0 ? 0 : clamp((temp - knockAt) / 20, 0, 1) * Math.min(1, parts.spark / 5 + 0.25 * parts.comp) * (0.3 + 0.7 * throttle),
+      knock: crankLeft > 0 ? 0 : Math.min(1, knocking(parts, { temp, throttle })) * faultLeft('knock', parts),   // it costs torque too: see faults.js
       misfire: totalLoss(losses, fault => fault.misfires),   // the share of firings that make no power
       valveFloat,                                         // how far the valves lag the cam: 1 = as bad as it gets
       wastegate: parts.wg && parts.turbo ? clamp((boost - 0.75) / 0.25, 0, 1) : 0,   // how far open
@@ -201,10 +200,10 @@ function createEngine(random) {
     const uncut = 1 / Math.max(derate, 0.01), full = power / (1 - totalLoss(losses)) * uncut, fullRpm = econRpm * uncut;
     const settle = fitted => {
       const s = stats(fitted), heat = full * s.heatRatio * (1 + 0.8 * throttle) / s.K;
-      // the share of the full power left at a coolant temperature
+      // the share of the full power still making heat at a coolant temperature
       const share = t => {
         const cut = derateAt(s, t), rpm = fullRpm * cut;
-        return cut * (1 - totalLoss(faultLosses(fitted, { rpm, top: rpm / s.redline, throttle, temp: t })));
+        return cut * (1 - heatSpared(faultLosses(fitted, { rpm, top: rpm / s.redline, throttle, temp: t })));
       };
       let lo = 20, hi = Math.min(150, 20 + heat);          // T - 20 - heat·share(T) rises with T: bisect (150 °C cap)
       for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (t - 20 - heat * share(t) > 0) hi = t; else lo = t; }

@@ -581,11 +581,26 @@ function drawEcu({ c, px, strokeRect, circle, label, L, derate, fg, fill2 }) {
   label('ECU', ex + ew / 2, ey + 0.22, cutting ? P.red : P.muted, 9);
 }
 
+// screwed into the flywheel end of the block, listening: a wire up to the head, a lamp per level, and rings when it hears a ping
+function drawKnockSensor({ c, px, strokeRect, circle, poly, label, L, now, fg, line, fill2, end2 }) {
+  if (!L.ksensor) return;
+  const y = -2.45, hears = now.knock > 0.05, col = hears ? P.red : P.cyan;
+  poly([[end2 + 0.3, y], [end2 + 0.3, y - 0.45], [end2 + 0.12, y - 0.7], [end2 + 0.12, -4.35]], rgba(fg, 0.6), 0.05);
+  strokeRect(end2, y - 0.09, 0.16, 0.18, fill2, line, 1.2);
+  strokeRect(end2 + 0.16, y - 0.2, 0.56, 0.4, fill2, col, 1.5);
+  for (let i = 0; i < 3; i++) circle(end2 + 0.28 + i * 0.16, y, 0.05, i < L.ksensor ? col : rgba(fg, 0.2));
+  if (hears) for (let i = 0; i < 2; i++) {
+    c.beginPath(); c.arc(end2, y, 0.35 + 0.22 * i, Math.PI * 0.75, Math.PI * 1.25);
+    c.strokeStyle = rgba(P.red, Math.min(1, now.knock) * (0.9 - 0.35 * i)); c.lineWidth = px(2); c.stroke();
+  }
+  label('KNOCK SENSOR', end2 + 0.1, y + 0.42, hears ? P.red : P.muted, 9, 'left');
+}
+
 // Everything on the engine, back to front. Each one draws itself and decides alone whether it shows, so fitting one part can
 // never hide another: tests/engine-drawing.test.js checks that for the whole catalogue.
 const ENGINE_LAYERS = [
   drawCoolingPipes, drawRadiator, drawFan, drawWaterPump, drawOilCooler, drawSteam, drawExhaust, drawCatAndMuffler,
   drawWastegate, drawPuffs, drawTurbo, drawSupercharger, drawIntercooler, drawBlowOffValve, drawBlock, drawCylinders,
   drawIridiumPlugs, drawInjectors, drawCoilPacks, drawCrankcase, drawFlywheel, drawFuelRail, drawColdAirIntake, drawThrottleBodies, drawSolidMounts,
-  drawGearbox, drawThrottleBody, drawEcu,
+  drawGearbox, drawThrottleBody, drawEcu, drawKnockSensor,
 ];
