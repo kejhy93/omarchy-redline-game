@@ -385,7 +385,15 @@ function render2D(dt) {
     c.globalAlpha = 1;
     label(L.stack ? `ITB + STACKS LV ${L.stack}` : 'ITB', -0.75, iy2 - 0.5 - stackLen, throttle > 0.1 ? P.green : P.muted, 10);
   } else if (L.throttle) {
-    // solid engine mounts: blue blocks under the oil pan, buzzing with the engine
+    // throttle body: lights up when revving
+    const tx = -S / 2 + 0.6, ty = -7.6;
+    c.strokeStyle = mix(fg, P.green, throttle); c.lineWidth = px(2);
+    c.beginPath(); c.arc(tx, ty, 0.3, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); const ta = Math.PI / 2 - throttle * Math.PI / 2.2; c.moveTo(tx - Math.cos(ta) * 0.3, ty - Math.sin(ta) * 0.3); c.lineTo(tx + Math.cos(ta) * 0.3, ty + Math.sin(ta) * 0.3); c.stroke();
+    label('THROTTLE', tx, ty - 0.6, throttle > 0.1 ? P.green : P.muted);
+  }
+
+  // solid engine mounts: blue blocks under the oil pan, buzzing with the engine
   if (L.mounts) {
     for (const mx of [-S / 2 + 0.5, end + S / 2 - 0.5]) {
       const j = rpm > 30 ? (Math.random() - 0.5) * 0.03 : 0;
@@ -412,13 +420,6 @@ function render2D(dt) {
     label(gearNo ? String(gearNo) : 'N', gx + gw / 2, 0.55, gearNo ? P.blue : P.muted, 16);
     label(`${gearCount()}-SPEED`, gx + gw / 2, gh / 2 + 0.4, P.blue, 9);
     if (L.scg) label(L.dog ? 'DOG BOX' : 'STRAIGHT-CUT', gx + gw / 2, gh / 2 + 0.75, P.blue, 9);
-  }
-  // throttle body: lights up when revving
-    const tx = -S / 2 + 0.6, ty = -7.6;
-    c.strokeStyle = mix(fg, P.green, throttle); c.lineWidth = px(2);
-    c.beginPath(); c.arc(tx, ty, 0.3, 0, Math.PI * 2); c.stroke();
-    c.beginPath(); const ta = Math.PI / 2 - throttle * Math.PI / 2.2; c.moveTo(tx - Math.cos(ta) * 0.3, ty - Math.sin(ta) * 0.3); c.lineTo(tx + Math.cos(ta) * 0.3, ty + Math.sin(ta) * 0.3); c.stroke();
-    label('THROTTLE', tx, ty - 0.6, throttle > 0.1 ? P.green : P.muted);
   }
 
   // ECU box on the cam cover: one lit lamp per map level, glowing red while it pulls power

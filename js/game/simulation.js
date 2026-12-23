@@ -1,6 +1,11 @@
 'use strict';
 
 // ---- simulation --------------------------------------------------------------------------------
+// a gear went in (up, down or into 1st): the sound counts it, and a dog box kicks the view
+function shifted() {
+  shifts++;
+  if (L.dog) shake = Math.max(shake, 0.03);
+}
 function update(dt) {
   const s = stats();
   const pedal = L.throttle && (isHeld('action') || revPointer || revButton) && crankLeft <= 0;
@@ -40,15 +45,15 @@ function update(dt) {
     // into neutral. The downshift point stays well under where the blip would trigger the next upshift.
     const gears = gearCount();
     const downAt = Math.min(Math.max(0.5 * s.redline, 1.2 * s.idle), 0.6 * s.redline);
-    if (gears && throttle > 0.5 && !gearNo) { gearNo = 1; shifts++; }
+    if (gears && throttle > 0.5 && !gearNo) { gearNo = 1; shifted(); }
     else if (gearNo && shiftLeft <= 0) {
       if (throttle < 0.3 && rpm <= s.idle * 1.08) gearNo = 0;
-      else if (gearNo > 1 && rpm < downAt) { gearNo--; rpm *= GEAR_RATIOS[gearNo] / GEAR_RATIOS[gearNo + 1]; shifts++; }
+      else if (gearNo > 1 && rpm < downAt) { gearNo--; rpm *= GEAR_RATIOS[gearNo] / GEAR_RATIOS[gearNo + 1]; shifted(); }
     }
     let clutch = false;
     if (shiftLeft > 0) {
       shiftLeft -= dt; clutch = true;
-      if (shiftLeft <= 0) { gearNo++; rpm *= GEAR_RATIOS[gearNo] / GEAR_RATIOS[gearNo - 1]; shifts++; if (L.dog) shake = Math.max(shake, 0.03); }
+      if (shiftLeft <= 0) { gearNo++; rpm *= GEAR_RATIOS[gearNo] / GEAR_RATIOS[gearNo - 1]; shifted(); }
     } else if (gearNo && gearNo < gears && rpm >= s.redline * 0.95) shiftLeft = L.dog ? 0.04 : 0.22;
     const load = gearNo ? 1 + 0.3 * (gearNo - 1) : 1;
     // rev limiter: a hard fuel cut at the redline until RPM drops ~80 rpm, then fuel comes back
