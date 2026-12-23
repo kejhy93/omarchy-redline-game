@@ -46,7 +46,7 @@ The share of RPM the ECU takes away above the hot line.
 _Avoid_: Throttling (that is the player's pedal)
 
 **Run**:
-One engine's life, from a single piston until it is rebuilt: its money, its fitted parts and what it has earned.
+One engine's life, from a single piston until it is rebuilt: its money, its fitted parts, the faults it has had and what it has earned.
 _Avoid_: Round, game, session
 
 **Earned**:
