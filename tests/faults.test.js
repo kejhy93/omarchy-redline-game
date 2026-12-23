@@ -8,17 +8,19 @@ const files = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'run.js', '
 const NAMES = '{ UPGRADES, FAULTS, FAULT_MAX, FAULT_SHOWS_AT, createEngine, createRun, createIncome, memoryStore, shopOffers, freshLevels, faultLosses, totalLoss, stats, torqueAt }';
 const load = change => vm.runInNewContext(`${change(files.map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n'))}\n;(${NAMES})`);
 const real = load(source => source);
-// The rules are tested on a stand-in catalogue holding two made-up faults, each with a part, so tuning a real one can't break them:
-// 'rattle' takes 10% per bore level, and 'stall' drops firings, 4% flat out
-const { UPGRADES, FAULT_MAX, createEngine, createRun, createIncome, memoryStore, shopOffers, freshLevels, faultLosses, totalLoss } = load(source => source
-  .replace(/const FAULTS = \[[^]*?\n\];/, `const FAULTS = [
-    { id: 'rattle', name: 'rattle', notice: 'Rattling', strain: parts => 0.1 * parts.bore },
-    { id: 'stall', name: 'stall', notice: 'Stalling', misfires: true, strain: (parts, at) => 0.04 * at.throttle - 0.001 },
-  ];`)
+// The rules are tested on made-up faults and parts, so tuning a real one can't break them
+const standIn = (faults, parts = '') => load(source => source
+  .replace(/const FAULTS = \[[^]*?\n\];/, `const FAULTS = [${faults}\n];`)
   .replace(/^.*\bfixes: '.*\n(?:    .*\n)*/gm, '')
-  .replace('const UPGRADES = [', `const UPGRADES = [
+  .replace('const UPGRADES = [', `const UPGRADES = [${parts}`));
+// 'rattle' takes 10% per bore level, and 'stall' drops firings, 4% flat out
+const { UPGRADES, FAULT_MAX, createEngine, createRun, memoryStore, shopOffers, freshLevels, faultLosses, totalLoss } = standIn(`
+    { id: 'rattle', name: 'rattle', notice: 'Rattling', strain: parts => 0.1 * parts.bore },
+    { id: 'stall', name: 'stall', notice: 'Stalling', misfires: true, strain: (parts, at) => 0.04 * at.throttle - 0.001 },`, `
     { id: 'damper', group: 'block', name: 'Damper', fixes: 'rattle', effects: { faultLoss: -0.3 }, desc: e => \`\${pct(e.faultLoss)} rattle\`, base: 100, growth: 2, max: 3 },
-    { id: 'starter', group: 'block', name: 'Starter', fixes: 'stall', effects: { faultLoss: -0.5 }, desc: e => \`\${pct(e.faultLoss)} stalling\`, base: 100, growth: 2, max: 1 },`));
+    { id: 'starter', group: 'block', name: 'Starter', fixes: 'stall', effects: { faultLoss: -0.5 }, desc: e => \`\${pct(e.faultLoss)} stalling\`, base: 100, growth: 2, max: 1 },`);
+// a fault that follows the RPM alone, at idle too
+const whirring = standIn("{ id: 'whirr', name: 'whirr', notice: 'Whirring', strain: (parts, at) => at.rpm / 40000 },");
 
 const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-9, `${message}: ${actual}, not ${expected}`);
 const build = levels => ({ ...freshLevels(), ...levels });
@@ -84,12 +86,47 @@ test('a save from before there were faults loads with none', () => {
   assert.deepEqual([...createRun(store).faults], []);
 });
 
+test('junk and unknown faults in a save are left out', () => {
+  for (const [faults, kept] of [[5, []], [{}, []], [true, []], ['rattle', []], [['gone', 'stall', 7], ['stall']]]) {
+    const store = memoryStore();
+    store.set('state', { L: {}, money: 5, faults });
+    assert.deepEqual([...createRun(store).faults], kept, JSON.stringify(faults));
+  }
+});
+
 test('the shop says what a fault still takes', () => {
   const run = createRun(memoryStore()), engine = createEngine(() => 0.5);
   run.earn(1e6); run.noteFault('rattle'); run.buy(part('bore')); run.buy(part('bore'));
   engine.start(run.parts);
   for (let i = 0; i < 5 * 120; i++) engine.step(1 / 120, run.parts);
   assert.equal(shopOffers(run, engine).find(o => o.part.id === 'damper').text, '-30% rattle · losing 20% torque now');
+});
+
+test('feel never moves money through a fault: other idle hunting, same earnings', () => {
+  const play = (game, random) => {
+    const { createRun, memoryStore, createEngine, createIncome } = game, store = memoryStore();
+    store.set('state', { L: { cyl: 6, bore: 30, inj: 20, crank: 25, comp: 3, spark: 5, turbo: 8, throttle: 1, cam: 6, rad: 30, fan: 20 } });
+    const run = createRun(store), engine = createEngine(random), income = createIncome();
+    engine.start(run.parts);
+    for (let i = 0; i < 90 * 120; i++) { engine.step(1 / 120, run.parts, { rev: i % 2400 > 1200 }); income.earn(1 / 120, engine, run); }
+    return run.earned;
+  };
+  for (const game of [whirring, real]) {
+    const earned = play(game, () => 0.1);
+    assert.ok(earned > 100);
+    assert.equal(earned, play(game, () => 0.9));
+  }
+});
+
+test('the cooling estimate comes true when the loss changes with the RPM cooling wins back', () => {
+  const { createEngine, freshLevels, stats } = whirring;
+  const parts = { ...freshLevels(), cyl: 4, bore: 12, crank: 20, throttle: 1, rad: 130 }, engine = createEngine(() => 0.5);
+  const settle = fitted => { for (let i = 0; i < 180 * 60; i++) engine.step(1 / 60, fitted, { rev: true }); return engine.temp; };
+  engine.start(parts);
+  const was = settle(parts), gain = engine.coolingGain(parts, 'rad');
+  assert.ok(engine.derate < 0.95 && engine.losses.whirr > 0.05 && engine.losses.whirr < 0.24, `derate ${engine.derate}, loss ${engine.losses.whirr}`);
+  const got = was - settle({ ...parts, rad: 131 });
+  assert.ok(gain > 0 && Math.abs(got - gain) < 0.002, `promised ${gain}, got ${got}`);
 });
 
 // ---- the real faults
@@ -99,20 +136,6 @@ test('a new engine has no faults, idling or flat out', () => {
     const losses = real.faultLosses(real.freshLevels(), { rpm: 1800, top: 1, throttle, temp });
     for (const [id, loss] of Object.entries(losses)) assert.equal(loss, 0, `${id} at throttle ${throttle}, ${temp} °C`);
   }
-});
-
-test('feel never moves money through a fault: other idle hunting, same earnings', () => {
-  const play = random => {
-    const { createRun, memoryStore, createEngine, createIncome } = real, store = memoryStore();
-    store.set('state', { L: { cyl: 6, bore: 30, inj: 20, crank: 25, comp: 3, spark: 5, turbo: 8, throttle: 1, cam: 6, rad: 30, fan: 20 } });
-    const run = createRun(store), engine = createEngine(random), income = createIncome();
-    engine.start(run.parts);
-    for (let i = 0; i < 90 * 120; i++) { engine.step(1 / 120, run.parts, { rev: i % 2400 > 1200 }); income.earn(1 / 120, engine, run); }
-    return run.earned;
-  };
-  const earned = play(() => 0.1);
-  assert.ok(earned > 100);
-  assert.equal(earned, play(() => 0.9));
 });
 
 test('valve float comes from revs alone: none at stock or idle, more with every crank level, eased by springs', () => {

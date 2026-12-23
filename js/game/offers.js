@@ -8,7 +8,7 @@
 //   part, status       the part, and where it stands: see statusOf()
 //   affordable         it is open, and there is money for it
 //   level, price       'Lv 3/5' (empty for a one-off), and '$120' or why there is no price
-//   text               what it does, and what it needs, would cool or does now
+//   text               what it does, and what it needs, would cool, does now or is still losing to its fault
 //   summary            how the list of maxed parts names it
 function shopOffers(run, engine) {
   const { parts, faults, money } = run, s = stats(parts);
