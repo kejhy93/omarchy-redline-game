@@ -62,14 +62,14 @@ function buildShop() {
 const _setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 const SHOP_FADE_MS = 1050; // keep in sync with the .row.fading animation (delay + duration) in style.css
 function refreshShop() {
-  const s = stats(), now = performance.now(), done = [];
+  const s = stats(L), now = performance.now(), done = [];
   UPGRADES.forEach((u, i) => {
     const row = u.row, [, n, c, d] = row.children;
     const unlocked = isUnlocked(u), maxed = isMaxed(u), cost = costOf(u);
     const lvl = u.id === 'cyl' || u.max === 1 ? '' : u.max ? `Lv ${L[u.id]}/${u.max}` : `Lv ${L[u.id]}`;
     n.innerHTML = `${u.name}<b>${lvl}</b>`;
     _setText(c, excludedBy(u) ? 'excluded' : !unlocked ? 'locked' : maxed ? (u.max === 1 ? 'fitted' : 'max') : '$' + fmt(cost));
-    const gain = u.cool && unlocked && !maxed && u.id !== 'ecu' ? coolingGain(u.id) : 0;
+    const gain = u.cool && unlocked && !maxed && u.id !== 'ecu' ? coolingGain(L, u.id) : 0;
     const ex = excludedBy(u);
     _setText(d, ex ? `Can't fit with the ${ex.name.toLowerCase()}`
       : !unlocked ? `Needs ${u.needs}`

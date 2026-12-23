@@ -331,7 +331,7 @@ function updateAudio() {
   e.intake.f.frequency.setTargetAtTime(L.itb ? 300 + firingHz * 4 : (500 + r * 0.35) * (1 - 0.1 * L.cai), t, k);
   e.intake.f.Q.setTargetAtTime(L.itb ? 4 : 1.2, t, 0.3);
   e.intake.g.gain.setTargetAtTime(cranking ? 0.01 : (0.015 + throttle * 0.08) * roar, t, k);
-  const s = stats(), top = THREE.MathUtils.clamp(r / s.redline, 0, 1);
+  const s = stats(L), top = THREE.MathUtils.clamp(r / s.redline, 0, 1);
   // velocity stacks are tuned to one RPM (~85% of the redline): the air column rings loudest there and fades either side
   const tuned = Math.exp(-(((top - 0.85) / 0.1) ** 2));
   e.stackRes.f.frequency.setTargetAtTime(firingHz * 2.5, t, k);
@@ -373,7 +373,7 @@ function updateAudio() {
   e.fanTone.o.frequency.setTargetAtTime(blades * fanRate * 9, t, 0.3);
   e.fanTone.g.gain.setTargetAtTime(0.012 * work * (5 / blades), t, 0.3);
   // boil: swells with the steam, with random bubbling bursts as it gets hotter
-  const b = THREE.MathUtils.clamp((temp - (hotLine() - 3)) / 15, 0, 1);
+  const b = THREE.MathUtils.clamp((temp - (hotLine(L) - 3)) / 15, 0, 1);
   const bubble = Math.random() < 0.12 * b ? 2.5 : 0.6 + 0.6 * Math.random();
   e.boil.g.gain.setTargetAtTime(b * (0.025 + 0.04 * b) * bubble, t, 0.03);
   // gear whine at the flywheel's 40 teeth; heavier crank levels sit a little lower; it stands out on overrun

@@ -2,7 +2,7 @@
 
 // ---- simulation --------------------------------------------------------------------------------
 function update(dt) {
-  const s = stats();
+  const s = stats(L);
   const pedal = L.throttle && (isHeld('action') || revPointer || revButton) && crankLeft <= 0;
   const want = pedal ? 1 : 0, wasThrottle = throttle;
   // throttle lag: one throttle plate and a long plenum fill slowly; individual throttle bodies answer at once
@@ -38,7 +38,7 @@ function update(dt) {
     // RPM drops by the ratio step); higher gears pull harder, so RPM climbs slower. Lift off and it stays in gear,
     // coasting down. When the RPM sags too low it drops a gear with a rev-matching blip, and back at idle it slips
     // into neutral. The downshift point stays well under where the blip would trigger the next upshift.
-    const gears = gearCount();
+    const gears = gearCount(L);
     const downAt = Math.min(Math.max(0.5 * s.redline, 1.2 * s.idle), 0.6 * s.redline);
     if (gears && throttle > 0.5 && !gearNo) { gearNo = 1; shifts++; }
     else if (gearNo && shiftLeft <= 0) {
@@ -70,9 +70,9 @@ function update(dt) {
   if (L.turbo && !pedal && wasThrottle > 0.6 && throttle <= 0.6 && boost > 0.25) {
     if (L.bov) { blowoff++; boost *= 0.55; } else { flutter++; boost *= 0.8; }
   }
-  torque = torqueAt(s, throttle, econRpm);
+  torque = torqueAt(L, s, throttle, econRpm);
   power = torque * econRpm / 9549;
-  income = power * 1.2 * s.mult * (1 + gearBonus() * gearNo);
+  income = power * 1.2 * knowhowBonus() * (1 + gearBonus(L) * gearNo);
   money += income * dt;
   earned += income * dt;
   score = earned;
