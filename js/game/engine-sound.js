@@ -61,7 +61,7 @@ class EnginePulses extends AudioWorkletProcessor {
     if (this.rand() < 0.5 * k.miss) return;                           // catching after a cold start
     const quirk = 1 + 0.14 * Math.sin(this.slot * 1.7 + 0.4);         // each cylinder breathes a little differently
     let amp = quirk * (0.55 + 0.45 * thr) * (1 + (this.rand() - 0.5) * (0.12 + 0.4 * lumpy * idle));
-    amp /= Math.sqrt(1 + firingHz / 70);
+    amp /= Math.pow(1 + firingHz / 70, 0.25);                         // pulses crowd together at high revs: ease each one a little
     if (this.rand() < 0.035 * lumpy * idle) amp *= 0.15;              // misfire on a lumpy idle
     // overrun crackle, and the bang when fuel comes back after a limiter cut
     const popping = (pop > 0 && this.rand() < pop * 0.1 * k.crackle) || (this.wasCut && this.rand() < 0.6);
@@ -164,7 +164,9 @@ function buildEngine(a) {
   const tailFb = a.createGain(); tailFb.gain.value = 0.32;
   roomOut.connect(tail).connect(tailFb).connect(roomOut);
   const comp = a.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 4;
-  comp.connect(master);
+  // the loudness that follows the revs comes after the compressor, which would flatten it again
+  const revs = a.createGain(); revs.gain.value = 1;
+  comp.connect(revs).connect(master);
   const panner = pan => { const n = a.createStereoPanner(); n.pan.value = pan; n.connect(comp); return n; };
   const exhaustPan = panner(0.22), turboPan = panner(0.38), intakePan = panner(-0.28), coolPan = panner(-0.42), mechPan = panner(-0.1);
   const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.9; lp.connect(exhaustPan);
@@ -231,7 +233,7 @@ function buildEngine(a) {
   const voices = {
     rpm: [p('rpm'), k, 0.01], cyl: [p('cyl'), 0], throttle: [p('throttle'), k], lumpy: [p('lumpy'), 0.2], rattle: [p('rattle'), 0.2],
     bark: [p('bark'), 0.3], itb: [p('itb'), 0.3], pop: [p('pop'), 0.05], uneven: [p('uneven'), 0.3], crackle: [p('crackle'), 0.3],
-    bodyDb: [body.gain, 0.3], scoopDb: [scoop.gain, 0.3], pulseLevel: [pulseGain.gain, 0.3],
+    revLevel: [revs.gain, k], bodyDb: [body.gain, 0.3], scoopDb: [scoop.gain, 0.3], pulseLevel: [pulseGain.gain, 0.3],
     cut: [p('cut'), 0], crank: [p('crank'), 0], miss: [p('miss'), 0.05], knock: [p('knock'), 0.1],
     tick: [p('tick'), 0.2], tickTone: [p('tickTone'), 0.3], tickCrisp: [p('tickCrisp'), 0.3], clatter: [p('clatter'), 0.1],
     pipeDelay: [pipe.delayTime, 0.3], exhaustHz: [lp.frequency, k],
