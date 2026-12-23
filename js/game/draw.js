@@ -3,6 +3,7 @@
 function draw(dt) {
   clock += dt;
   if (clock > toastUntil) $('toast').classList.remove('show');
+  const { rpm, temp, throttle, boost } = engine;
   const live = state !== 'paused';
   if (live) {
     const vr = 1.1 * Math.pow(Math.max(rpm, 0) / 1000, 0.8);     // slowed down so the eye can follow

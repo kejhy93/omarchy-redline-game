@@ -8,7 +8,6 @@
 // =============================================================================
 
 const REBUILD_AT = 1e6;              // run earnings needed to rebuild
-const DERATE_AT = 105;               // °C where the ECU starts pulling power
 const FIRING_ORDERS = [[0], [0, 1], [0, 2, 1], [0, 2, 3, 1], [0, 1, 3, 4, 2], [0, 4, 2, 5, 1, 3], [0, 2, 4, 6, 1, 3, 5], [0, 5, 1, 4, 7, 2, 6, 3]];
 
 // Shop groups, by engine system. Each has its own accent colour (a PALETTE key) and owns a run of hotkeys.
@@ -21,15 +20,10 @@ const GROUPS = [
   { id: 'drive', name: 'DRIVETRAIN', color: 'blue' },
   { id: 'cool', name: 'COOLING', color: 'cyan' },
 ];
-// the coolant temperature where the ECU starts pulling power: better fuel takes more heat before it knocks
-const hotLine = parts => DERATE_AT + 3 * (parts.race || 0);
 const SC_TYPES = ['Roots', 'Twin-screw', 'Centrifugal'];
 const scType = lv => SC_TYPES[lv >= 6 ? 2 : lv >= 3 ? 1 : 0];
 const HEADER_TYPES = ['cast manifold', '4-1 headers', 'tri-Y headers', 'equal-length headers'];
 const FUEL_TYPES = ['pump 91', 'pump 98', 'E85', 'race fuel'];
-// gearbox: overall ratio per gear (1st = 1). An upshift drops the RPM by the step to the next ratio.
-const GEAR_RATIOS = [0, 1, 0.68, 0.5, 0.4, 0.33, 0.28];
-const gearCount = parts => parts.gbox ? 2 + parts.gbox : 0;
 // income bonus per engaged gear while revving: road speed is money
 const gearBonus = parts => 0.06 + 0.02 * parts.scg;
 
@@ -91,7 +85,7 @@ const UPGRADES = [
     now: s => `fires ${5 * L.spark}° before TDC` },
   // ---- drivetrain: hold the rev and it climbs through the gears; each engaged gear adds to income
   { id: 'gbox', group: 'drive', key: 'K', name: 'Gearbox', desc: '+1 gear: +6% $ per gear while you hold the rev', base: 4000, growth: 3, max: 4,
-    unlock: () => L.throttle >= 1, needs: 'Throttle pedal', now: () => `${gearCount(L)}-speed, in ${gearNo || 'N'}` },
+    unlock: () => L.throttle >= 1, needs: 'Throttle pedal', now: () => `${gearCount(L)}-speed, in ${engine.gear || 'N'}` },
   { id: 'scg', group: 'drive', key: 'L', name: 'Straight-cut gears', desc: '+2% $ per gear, a loud gear whine', base: 15000, growth: 1, max: 1,
     unlock: () => L.gbox >= 2, needs: 'Gearbox Lv 2' },
   { id: 'dog', group: 'drive', key: ',', code: 'Comma', name: 'Dog box', desc: 'Near-instant shifts, a clunk on every one', base: 25000, growth: 1, max: 1,

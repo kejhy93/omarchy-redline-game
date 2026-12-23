@@ -9,6 +9,7 @@ const layout = n => {
 };
 
 function render2D(dt) {
+  const { rpm, temp, throttle, boost, derate, gear: gearNo } = engine;
   const c = ctx, W = cv.width, H = cv.height;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.fillStyle = P.background;

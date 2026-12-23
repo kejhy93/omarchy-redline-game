@@ -1,0 +1,176 @@
+'use strict';
+
+// ---- the engine: RPM, gears, boost, coolant and power ------------------------------------------
+// The physics alone: no money, keys, sound, drawing or saving. createEngine() keeps its state to itself; the game
+// drives it with start() and step(), and everything else only reads the values it returns (rpm, temp, power…).
+// `parts` is always the levels of the fitted parts, keyed by part id. Loads and runs without a browser: see
+// tests/engine.test.js.
+
+const AMBIENT = 20;                  // °C of the air, and of a cold engine
+const DERATE_AT = 105;               // °C where the ECU starts pulling power
+// the coolant temperature where the ECU starts pulling power: better fuel takes more heat before it knocks
+const hotLine = parts => DERATE_AT + 3 * (parts.race || 0);
+// gearbox: overall ratio per gear (1st = 1). An upshift drops the RPM by the step to the next ratio.
+const GEAR_RATIOS = [0, 1, 0.68, 0.5, 0.4, 0.33, 0.28];
+const gearCount = parts => parts.gbox ? 2 + parts.gbox : 0;
+
+function stats(parts) {
+  // a longer crank flexes more: each extra cylinder costs 6% of the redline, forged crank (or light flywheel) levels win it back
+  const redlineRaw = 1800 + 400 * parts.crank + 350 * parts.fly, crankLoss = 1 - 0.06 * (parts.cyl - 1);
+  const redline = Math.round(redlineRaw * crankLoss / 10) * 10;
+  const idleRaw = 800 * (1 + 0.1 * parts.cam);
+  // boost heat: the turbo (hotter with a wastegate) or the supercharger, cooled by the intercooler
+  const turboHeat = (0.25 * parts.turbo * (1 + 0.1 * parts.wg) + 0.3 * parts.sc) * (1 - 0.2 * parts.ic);
+  return {
+    tqCyl: 12 * (1 + 0.25 * parts.bore) * (1 + 0.3 * parts.inj) * (1 + 0.6 * parts.turbo * (1 + 0.15 * parts.wg)) * (1 + 0.45 * parts.sc)
+      * (1 + 0.06 * parts.spark) * (1 + 0.06 * parts.overlap) * (1 + 0.05 * parts.pin) * (1 + 0.08 * parts.comp)
+      * (1 + 0.04 * parts.cai) * (1 + 0.15 * parts.itb)
+      * (1 + 0.06 * parts.hdr) * (1 + 0.05 * parts.muf) * (1 + 0.08 * parts.pipes) * (1 + 0.06 * parts.cat) * (1 + 0.04 * parts.mounts),
+    redline, redlineRaw, crankLoss, idleRaw, idle: Math.min(redline, idleRaw),
+    // a forged crank adds flywheel mass, a light flywheel takes it away: how slowly the RPM answers
+    inertia: (1 + parts.crank * 0.04 + (parts.cyl - 1) * 0.05) / (1 + 0.15 * parts.fly),
+    // four cooling factors grow level by level against four power factors (bore, injectors, turbo, crank RPM)
+    K: 0.016 * (1 + 0.35 * parts.rad) * (1 + 0.3 * parts.fan) * (1 + 0.3 * parts.pump) * (1 + 0.3 * parts.oil) * (1 + 0.5 * (parts.cyl - 1)),
+    turboHeat,
+    heatRatio: (1 + turboHeat) * (1 - 0.04 * parts.spark) * (1 - 0.08 * parts.pin) * (1 + 0.06 * parts.comp) * (1 - 0.05 * parts.cai) * (1 + 0.05 * parts.cat),
+    // past the hot line the ECU cuts RPM over cutSpan °C down to cutFloor; a smarter map cuts later and less
+    hot: hotLine(parts), cutSpan: 25 + 10 * parts.ecu, cutFloor: 0.08 + 0.1 * parts.ecu,
+  };
+}
+// torque at the crank: the pedal adds load; velocity stacks only pull near the redline; a light flywheel idles rough
+function torqueAt(parts, s, thr, r) {
+  return s.tqCyl * parts.cyl * (1 + 0.3 * thr) * (1 + 0.06 * parts.stack * Math.min(1, r / s.redline)) * (1 - (parts.fly ? 0.03 : 0) * (1 - thr));
+}
+// the ECU's RPM share at a coolant temperature: full up to the hot line, then down to cutFloor over cutSpan °C
+const derateAt = (s, t) => Math.min(1, Math.max(s.cutFloor, 1 - (t - s.hot) / s.cutSpan));
+
+// `random` (0..1) drives the idle hunting, so a seeded one replays the same run
+function createEngine(random) {
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const damp = (x, to, rate, dt) => { const k = 1 - Math.exp(-rate * dt); return (1 - k) * x + k * to; };
+  const smoothstep = (x, lo, hi) => { const k = clamp((x - lo) / (hi - lo), 0, 1); return k * k * (3 - 2 * k); };
+
+  // what the rest of the game can read
+  let rpm, temp, throttle, boost, gear, fuelCut, catchMiss, derate, torque, power, heatGen, heatOut;
+  // cold start: seconds of cranking left and done, then the flare as it catches; plain RPM (see step); idle hunting; shifting
+  let crankLeft, crankT, flare, econRpm, hunt, huntGoal, huntTimer, shiftLeft;
+
+  // cold start: the starter cranks for a moment (longer with more cylinders), then it catches and flares.
+  // `crankScale` stretches the cranking.
+  function start(parts, { temp: coolant = AMBIENT, crankScale = 1 } = {}) {
+    rpm = 0; temp = coolant; throttle = 0; boost = 0; gear = 0; fuelCut = false; catchMiss = 0;
+    derate = 1; torque = 0; power = 0; heatGen = 0; heatOut = 0;
+    crankLeft = (0.8 + 0.08 * parts.cyl) * crankScale; crankT = 0; flare = 0; econRpm = 0;
+    hunt = 0; huntGoal = 0; huntTimer = 0; shiftLeft = 0;
+  }
+
+  // Moves the engine on by dt seconds. `rev`: the player is asking for revs (ignored without a pedal, or while cranking).
+  // `holdCrank`: keep cranking for now, up to 3 s in all. Returns what happened, usually nothing: 'caught' (it fired up),
+  // 'shift' (a gear went in, up or down), 'upshift' (as well, when it was up from a lower gear), 'blowoff', 'flutter'.
+  function step(dt, parts, { rev = false, holdCrank = false } = {}) {
+    const s = stats(parts), events = [];
+    const pedal = parts.throttle && rev && crankLeft <= 0;
+    const want = pedal ? 1 : 0, wasThrottle = throttle;
+    // throttle lag: one throttle plate and a long plenum fill slowly; individual throttle bodies answer at once
+    throttle = damp(throttle, want, parts.itb ? (want > throttle ? 4.5 : 3.5) : (want > throttle ? 1.1 : 1.2), dt);
+    derate = derateAt(s, temp);
+    const inertia = s.inertia;
+    if (crankLeft > 0) {
+      // starter motor: ~250 rpm, lurching on every compression stroke, no combustion yet
+      crankT += dt;
+      if (!holdCrank || crankT > 3) crankLeft -= dt;
+      rpm = 250 * (1 + 0.14 * Math.sin(crankT * Math.PI * 2 * 250 / 120 * parts.cyl));
+      if (crankLeft <= 0) {
+        flare = 1 + 0.05 * parts.cyl; catchMiss = 1;                    // it catches: ragged first firings, then a flare
+        events.push('caught');
+      }
+    } else {
+      // idle hunting: a slow, smooth random drift, bigger with a lumpy cam and when cold, gone under throttle
+      huntTimer -= dt;
+      if (huntTimer <= 0) { huntTimer = 0.35 + random() * 0.8; huntGoal = random() * 2 - 1; }
+      hunt += (huntGoal - hunt) * (1 - Math.exp(-dt * 2.5));
+      const cold = clamp((60 - temp) / 40, 0, 1);
+      // a light flywheel has little mass to smooth the firings, so it hunts more
+      const huntAmp = (0.015 + 0.007 * Math.min(parts.cam, 5) + 0.015 * cold + (parts.fly ? 0.012 : 0)) * (1 - throttle) ** 2;
+      flare *= Math.exp(-dt / 0.7);
+      catchMiss = Math.max(0, catchMiss - dt * 1.6);
+      // past ~90% pedal the target overshoots the redline, so a held rev bounces off the limiter
+      const over = s.redline * 0.15 * smoothstep(throttle, 0.85, 1);
+      const target = ((s.idle + (s.redline - s.idle) * throttle) * (1 + hunt * huntAmp + 0.35 * flare) + over) * derate;
+      // a capped climb and a slow fall, so a rev is a long rising note rather than a snap
+      const climb = (450 + 0.12 * s.redline) / inertia, fall = 650 / inertia;    // rpm per second
+      // gearbox: press the rev and it drops into 1st; near the redline it shifts up (clutch in for a moment, then the
+      // RPM drops by the ratio step); higher gears pull harder, so RPM climbs slower. Lift off and it stays in gear,
+      // coasting down. When the RPM sags too low it drops a gear with a rev-matching blip, and back at idle it slips
+      // into neutral. The downshift point stays well under where the blip would trigger the next upshift.
+      const gears = gearCount(parts);
+      const downAt = Math.min(Math.max(0.5 * s.redline, 1.2 * s.idle), 0.6 * s.redline);
+      if (gears && throttle > 0.5 && !gear) { gear = 1; events.push('shift'); }
+      else if (gear && shiftLeft <= 0) {
+        if (throttle < 0.3 && rpm <= s.idle * 1.08) gear = 0;
+        else if (gear > 1 && rpm < downAt) { gear--; rpm *= GEAR_RATIOS[gear] / GEAR_RATIOS[gear + 1]; events.push('shift'); }
+      }
+      let clutch = false;
+      if (shiftLeft > 0) {
+        shiftLeft -= dt; clutch = true;
+        if (shiftLeft <= 0) { gear++; rpm *= GEAR_RATIOS[gear] / GEAR_RATIOS[gear - 1]; events.push('shift', 'upshift'); }
+      } else if (gear && gear < gears && rpm >= s.redline * 0.95) shiftLeft = parts.dog ? 0.04 : 0.22;
+      const load = gear ? 1 + 0.3 * (gear - 1) : 1;
+      // rev limiter: a hard fuel cut at the redline until RPM drops ~80 rpm, then fuel comes back
+      if (rpm >= s.redline) fuelCut = true;
+      else if (rpm < s.redline - 80) fuelCut = false;
+      if (fuelCut) rpm -= 1300 / inertia * dt;
+      else if (clutch) rpm -= fall * 0.6 * dt;                              // mid-shift: off the gas
+      else rpm += clamp((target - rpm) * 1.6, -fall, climb / load) * dt;
+      rpm = Math.min(rpm, s.redline + 5);
+      // the economy runs on plain RPM, without the hunt, the flare or the limiter bounce, so feel never moves money
+      const plain = (s.idle + (s.redline - s.idle) * throttle) * derate;
+      econRpm += clamp((plain - econRpm) * 1.6, -fall, climb) * dt;
+    }
+    // turbo boost: spools up with lag (a bigger turbo spools slower), bleeds off faster. A supercharger is belt-driven:
+    // its boost follows RPM at once
+    const boostWant = (parts.turbo || parts.sc) && crankLeft <= 0 ? clamp(rpm / s.redline, 0, 1) ** (parts.sc ? 1 : 1.5) * (parts.sc ? 0.4 + 0.6 * throttle : throttle) : 0;
+    boost += (boostWant - boost) * (1 - Math.exp(-dt / (parts.sc ? 0.05 : boostWant > boost ? 1 + 0.12 * Math.min(parts.turbo, 8) : 0.6)));
+    // lifting off with boost up: the blow-off valve dumps it, or without one the compressor surges (flutter)
+    if (parts.turbo && !pedal && wasThrottle > 0.6 && throttle <= 0.6 && boost > 0.25) {
+      if (parts.bov) { events.push('blowoff'); boost *= 0.55; } else { events.push('flutter'); boost *= 0.8; }
+    }
+    torque = torqueAt(parts, s, throttle, econRpm);
+    power = torque * econRpm / 9549;
+    heatGen = power * s.heatRatio * (1 + 0.8 * throttle);
+    heatOut = s.K * (temp - AMBIENT);
+    const teq = AMBIENT + heatGen / s.K;
+    temp = Math.min(150, temp + (teq - temp) * (1 - Math.exp(-dt / 5)));
+    return events;
+  }
+
+  // how many °C one more level of a cooling part would take off where the coolant is settling right now.
+  // Above the line a cooler engine gets RPM back and makes more heat, so solve T = 20 + heat(derate(T)) / K.
+  function coolingGain(parts, id) {
+    const full = power / Math.max(derate, 0.01);          // the power it would make without the ECU cut
+    const settle = fitted => {
+      const s = stats(fitted), heat = full * s.heatRatio * (1 + 0.8 * throttle) / s.K;
+      let lo = 20, hi = Math.min(150, 20 + heat);          // T - 20 - heat·derate(T) rises with T: bisect (150 °C cap)
+      for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (t - 20 - heat * derateAt(s, t) > 0) hi = t; else lo = t; }
+      return lo;
+    };
+    return settle(parts) - settle({ ...parts, [id]: parts[id] + 1 });
+  }
+
+  return {
+    start, step, coolingGain,
+    get rpm() { return rpm; },
+    get temp() { return temp; },            // coolant, °C
+    get throttle() { return throttle; },    // 0..1, after the lag
+    get boost() { return boost; },          // 0..1
+    get gear() { return gear; },            // 0 = neutral
+    get cranking() { return crankLeft > 0; },
+    get fuelCut() { return fuelCut; },      // on the rev limiter
+    get catchMiss() { return catchMiss; },  // 1 as it catches, fading to 0: how raggedly it fires
+    get derate() { return derate; },        // the ECU's RPM share: 1 = no cut
+    get torque() { return torque; },        // Nm
+    get power() { return power; },          // kW
+    get heatGen() { return heatGen; },      // kW into the coolant
+    get heatOut() { return heatOut; },      // kW out of it
+  };
+}

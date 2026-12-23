@@ -69,7 +69,7 @@ function refreshShop() {
     const lvl = u.id === 'cyl' || u.max === 1 ? '' : u.max ? `Lv ${L[u.id]}/${u.max}` : `Lv ${L[u.id]}`;
     n.innerHTML = `${u.name}<b>${lvl}</b>`;
     _setText(c, excludedBy(u) ? 'excluded' : !unlocked ? 'locked' : maxed ? (u.max === 1 ? 'fitted' : 'max') : '$' + fmt(cost));
-    const gain = u.cool && unlocked && !maxed && u.id !== 'ecu' ? coolingGain(L, u.id) : 0;
+    const gain = u.cool && unlocked && !maxed && u.id !== 'ecu' ? engine.coolingGain(L, u.id) : 0;
     const ex = excludedBy(u);
     _setText(d, ex ? `Can't fit with the ${ex.name.toLowerCase()}`
       : !unlocked ? `Needs ${u.needs}`
