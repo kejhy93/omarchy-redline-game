@@ -179,3 +179,24 @@ test('the valves are seen and heard floating at the RPM on show, whatever the ge
   watch({ crank: 12, gbox: 4 }, 60, (engine, float) => { if (float > 0) { floated++; assert.ok(engine.rpm > 5500, `${float} at ${engine.rpm} rpm`); } });
   assert.ok(floated > 100);
 });
+
+test('weak spark follows the firing rate: high RPM and many cylinders, and coil packs ease it', () => {
+  const { freshLevels, faultLosses, FAULT_MAX } = real;
+  const loss = (levels, rpm) => faultLosses({ ...freshLevels(), ...levels }, { ...FLAT_OUT, rpm }).weakspark;
+  assert.equal(loss({}, 12000), 0);                              // one cylinder keeps up, even at 12000 rpm
+  assert.equal(loss({ cyl: 4 }, 6000), 0);
+  assert.ok(loss({ cyl: 4 }, 7000) > 0.01);
+  near(loss({ cyl: 8 }, 6000), loss({ cyl: 6 }, 8000), 'the same firing rate');
+  near(loss({ cyl: 4 }, 12250), FAULT_MAX / 2, 'halfway to the limit');
+  near(loss({ cyl: 8 }, 20000), FAULT_MAX, 'far past the limit');
+  near(loss({ cyl: 8, coils: 3 }, 20000), FAULT_MAX * 0.1, 'with every coil pack');
+  assert.equal(real.FAULTS.find(f => f.id === 'weakspark').misfires, true);                      // so it is heard
+});
+
+test('more RPM still pays off all the way through weak spark, with or without coil packs', () => {
+  for (const coils of [0, 3]) for (const cyl of [2, 4, 6, 8]) {
+    const parts = { ...real.freshLevels(), cyl, coils };
+    const power = rpm => rpm * (1 - real.faultLosses(parts, { ...FLAT_OUT, rpm }).weakspark);      // at the same torque
+    for (let rpm = 1000; rpm < 30000; rpm += 200) assert.ok(power(rpm + 200) > power(rpm), `${cyl} cylinders at ${rpm} rpm`);
+  }
+});

@@ -101,6 +101,7 @@ const UPGRADES = [
     now: (s, parts) => SPRING_TYPES[parts.springs] },
   { id: 'overlap', group: 'valve', key: '9', name: 'Valve overlap', effects: { torque: 0.06 }, desc: e => `${pct(e.torque)} torque`, base: 150, growth: 2.4, max: 4,
     unlock: parts => parts.cam >= 3, needs: 'Sport camshaft Lv 3', now: (s, parts) => `${valveOverlap(parts)}° both valves open` },
+  { id: 'coils', group: 'valve', name: 'Coil packs', fixes: 'weakspark', effects: { faultLoss: -0.3 }, desc: e => `${pct(e.faultLoss)} weak spark`, base: 12000, growth: 4, max: 3 },
   { id: 'spark', group: 'valve', key: '0', name: 'Spark advance', effects: { torque: 0.06, heat: -0.04 }, desc: e => `${pct(e.torque)} torque, ${pct(e.heat)} heat`, base: 40, growth: 2.2, max: 5,
     now: (s, parts) => `fires ${sparkAdvance(parts)}° before TDC` },
   // ---- drivetrain: hold the rev and it climbs through the gears; each engaged gear adds to income
