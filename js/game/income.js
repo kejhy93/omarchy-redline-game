@@ -20,7 +20,7 @@ function createIncome() {
       run.earn(rate * dt);
       average += (rate - average) * (1 - Math.exp(-dt / AVERAGE_OVER));
     },
-    forgetAverage() { average = 0; },                        // a new engine earns nothing like the old one
+    forget() { rate = 0; average = 0; },                     // for a new engine, which has earned nothing yet
     // how many seconds earning this many dollars takes at the average rate, or null while there is hardly any income
     secondsToEarn(dollars) { return average > 0.01 ? dollars / average : null; },
     get rate() { return rate; },                             // dollars per second, now

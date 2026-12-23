@@ -38,8 +38,8 @@ test('the time left follows the average, not a blip, and is unknown without inco
   assert.ok(Math.abs(income.secondsToEarn(1200) - 100) < 0.01);
   at(100, 0.1);                                                             // ten times the power for a tenth of a second
   assert.ok(income.secondsToEarn(1200) > 80 && income.rate > 100);
-  income.forgetAverage();
-  assert.equal(income.secondsToEarn(1200), null);
+  income.forget();                                                          // a new engine starts from nothing
+  assert.deepEqual([income.rate, income.secondsToEarn(1200)], [0, null]);
 });
 
 const seeded = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -61,6 +61,7 @@ test('feel never moves money: idle hunting changes when the gears shift, but not
     const L = { ...freshLevels(), throttle: 1, crank: 8, gbox: 3, ...COOLED, ...more };
     const [one, other] = [1, 2].map(seed => play(L, seeded(seed), 60));
     assert.notDeepEqual(one.rpm, other.rpm);
+    assert.ok(one.earned > 100, `earned ${one.earned}`);
     assert.equal(one.earned, other.earned);
   }
 });

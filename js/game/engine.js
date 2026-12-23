@@ -142,6 +142,7 @@ function createEngine(random) {
       // hunt and flare would be in, so feel never moves money
       const plain = s.idle + (s.redline - s.idle) * throttle, { climb, fall } = pace(s);
       econRpm += clamp((plain * derate - econRpm) * 1.6, -fall, climb) * dt;
+      // it keeps the pull past the redline: that follows the pedal alone, and without it the shifts, and the pay, come late
       turn(plainCrank, dt, (plain + over) * derate, parts, s);
     }
     // turbo boost: spools up with lag (a bigger turbo spools slower), bleeds off faster. A supercharger is belt-driven:
