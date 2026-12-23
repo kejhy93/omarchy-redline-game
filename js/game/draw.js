@@ -3,6 +3,7 @@
 function draw(dt) {
   clock += dt;
   if (clock > toastUntil) $('toast').classList.remove('show');
+  const { rpm, temp, throttle, boost } = engine;
   const live = state !== 'paused';
   if (live) {
     const vr = 1.1 * Math.pow(Math.max(rpm, 0) / 1000, 0.8);     // slowed down so the eye can follow
@@ -25,7 +26,7 @@ function draw(dt) {
     }
     for (const p of puffs) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.98; }
     puffs = puffs.filter(p => p.life < p.max);
-    if (temp > hotLine() - 3 && steam.length < 30 && Math.random() < dt * Math.min(12, (temp - hotLine() + 6) * 0.8)) {
+    if (temp > hotLine(L) - 3 && steam.length < 30 && Math.random() < dt * Math.min(12, (temp - hotLine(L) + 6) * 0.8)) {
       steam.push({ x: (Math.random() - 0.5) * 1.4, y: 0, vx: (Math.random() - 0.5) * 0.6, vy: -1 - Math.random(), life: 0, max: 1.4 + Math.random() });
     }
     for (const p of steam) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; }
@@ -38,14 +39,14 @@ function draw(dt) {
   texture.needsUpdate = true;
 
   _setText($('money'), '$' + fmt(money));
-  _setText($('rate'), `$${fmt(income)} / s${knowhow ? `  ·  ×${(1 + 0.1 * knowhow).toFixed(1)} know-how` : ''}`);
+  _setText($('rate'), `$${fmt(income)} / s${knowhow ? `  ·  ×${knowhowBonus().toFixed(1)} know-how` : ''}`);
   _setText($('sound-btn'), _muted ? 'OFF' : 'ON');
   const rev = $('rev');
   rev.classList.toggle('locked', !L.throttle);
   rev.classList.toggle('held', revButton);
-  rev.classList.toggle('hot', temp > hotLine());
+  rev.classList.toggle('hot', temp > hotLine(L));
   rev.style.setProperty('--t', throttle.toFixed(3));
-  _setText($('rev-sub'), !L.throttle ? 'locked' : temp > hotLine() ? 'too hot' : revButton || throttle > 0.05 ? `${Math.round(rpm)}` : 'hold');
+  _setText($('rev-sub'), !L.throttle ? 'locked' : temp > hotLine(L) ? 'too hot' : revButton || throttle > 0.05 ? `${Math.round(rpm)}` : 'hold');
   shopTimer -= dt;
   if (shopTimer <= 0) { shopTimer = 0.12; refreshShop(); }
 }

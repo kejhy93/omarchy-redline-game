@@ -128,7 +128,7 @@ class EnginePulses extends AudioWorkletProcessor {
 registerProcessor('engine-pulses', EnginePulses);
 `;
 
-let eng = null, engLoading = false, engFailed = false, lastRpm = 0, lastBlowoff = 0;
+let eng = null, engLoading = false, engFailed = false, lastRpm = 0;
 function engineAudio() {
   if (eng || engLoading || !_audio || _audio.state !== 'running' || !_audio.audioWorklet) return eng;
   engLoading = true;
@@ -281,12 +281,19 @@ function playClunk(e, dog) {
   ns.connect(bp).connect(g).connect(e.mechPan); ns.start(t, Math.random()); ns.stop(t + 0.06);
 }
 
-let lastFlutter = 0, wgOpen = false, lastShifts = 0;
+// what the engine did since the last frame ('blowoff', 'flutter', 'shift'); updateAudio plays each once
+const _toPlay = new Set();
+const hearEngine = event => _toPlay.add(event);
+const forgetEngineEvents = () => _toPlay.clear();   // a new engine must not play the old one's sounds
+
+let wgOpen = false;
 function updateAudio() {
-  const e = engineAudio();
+  const { rpm, temp, throttle, boost, cranking, fuelCut, catchMiss, gear: gearNo } = engine;
+  const e = engineAudio(), played = _muted ? [] : [..._toPlay];
+  _toPlay.clear();                      // muted or not loaded yet: the moment has passed, never play it late
   if (!e) return;
   const t = _audio.currentTime, k = 0.04;
-  const r = Math.max(rpm, 1), cycleHz = r / 120, cranking = crankLeft > 0;
+  const r = Math.max(rpm, 1), cycleHz = r / 120;
   const cold = THREE.MathUtils.clamp((60 - temp) / 40, 0, 1);
   // lifting off a high rev: the exhaust crackles on overrun
   const falling = rpm < lastRpm - 0.5;
@@ -331,7 +338,7 @@ function updateAudio() {
   e.intake.f.frequency.setTargetAtTime(L.itb ? 300 + firingHz * 4 : (500 + r * 0.35) * (1 - 0.1 * L.cai), t, k);
   e.intake.f.Q.setTargetAtTime(L.itb ? 4 : 1.2, t, 0.3);
   e.intake.g.gain.setTargetAtTime(cranking ? 0.01 : (0.015 + throttle * 0.08) * roar, t, k);
-  const s = stats(), top = THREE.MathUtils.clamp(r / s.redline, 0, 1);
+  const s = stats(L), top = THREE.MathUtils.clamp(r / s.redline, 0, 1);
   // velocity stacks are tuned to one RPM (~85% of the redline): the air column rings loudest there and fades either side
   const tuned = Math.exp(-(((top - 0.85) / 0.1) ** 2));
   e.stackRes.f.frequency.setTargetAtTime(firingHz * 2.5, t, k);
@@ -357,14 +364,8 @@ function updateAudio() {
   const tLevel = 0.05 * tb * tb * Math.min(1, 0.6 + 0.1 * L.turbo);
   e.tw.g.gain.setTargetAtTime(tLevel, t, k);
   e.tw2.g.gain.setTargetAtTime(tLevel * 0.18, t, k);
-  if (blowoff !== lastBlowoff) {
-    if (blowoff > lastBlowoff && !_muted) playBlowoff(e, Math.min(1, boost / 0.55));
-    lastBlowoff = blowoff;
-  }
-  if (flutter !== lastFlutter) {
-    if (flutter > lastFlutter && !_muted) playFlutter(e, Math.min(1, boost / 0.5));
-    lastFlutter = flutter;
-  }
+  if (played.includes('blowoff')) playBlowoff(e, Math.min(1, boost / 0.55));
+  if (played.includes('flutter')) playFlutter(e, Math.min(1, boost / 0.5));
   // fan: only audible once it's working hard, an early hint that it's getting hot
   const fanRate = L.fan && rpm > 30 ? 3 + 9 * THREE.MathUtils.clamp((temp - 50) / 60, 0, 1) : 0;
   const work = L.fan ? THREE.MathUtils.clamp((fanRate - 3) / 9, 0, 1) : 0, blades = 3 + Math.min(L.fan, 5);
@@ -373,7 +374,7 @@ function updateAudio() {
   e.fanTone.o.frequency.setTargetAtTime(blades * fanRate * 9, t, 0.3);
   e.fanTone.g.gain.setTargetAtTime(0.012 * work * (5 / blades), t, 0.3);
   // boil: swells with the steam, with random bubbling bursts as it gets hotter
-  const b = THREE.MathUtils.clamp((temp - (hotLine() - 3)) / 15, 0, 1);
+  const b = THREE.MathUtils.clamp((temp - (hotLine(L) - 3)) / 15, 0, 1);
   const bubble = Math.random() < 0.12 * b ? 2.5 : 0.6 + 0.6 * Math.random();
   e.boil.g.gain.setTargetAtTime(b * (0.025 + 0.04 * b) * bubble, t, 0.03);
   // gear whine at the flywheel's 40 teeth; heavier crank levels sit a little lower; it stands out on overrun
@@ -392,10 +393,7 @@ function updateAudio() {
   e.gbx.g.gain.setTargetAtTime(gbxLevel, t, 0.03);
   e.gbxN.f.frequency.setTargetAtTime(meshHz, t, 0.02);
   e.gbxN.g.gain.setTargetAtTime(gbxLevel * 2.5, t, 0.03);
-  if (shifts !== lastShifts) {
-    if (shifts > lastShifts && !_muted) playClunk(e, L.dog > 0);
-    lastShifts = shifts;
-  }
+  if (played.includes('shift')) playClunk(e, L.dog > 0);
   // solid mounts: the block's shake comes straight into the frame, a low boom at half the firing rate, worst at idle
   e.mountBoom.o.frequency.setTargetAtTime(Math.max(20, cycleHz * L.cyl / 2), t, k);
   e.mountBoom.g.gain.setTargetAtTime(L.mounts && !cranking ? 0.05 * (1 - 0.6 * Math.min(1, (r - 800) / 3000)) : 0, t, 0.1);

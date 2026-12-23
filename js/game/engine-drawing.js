@@ -9,6 +9,7 @@ const layout = n => {
 };
 
 function render2D(dt) {
+  const { rpm, temp, throttle, boost, derate, gear: gearNo } = engine;
   const c = ctx, W = cv.width, H = cv.height;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.fillStyle = P.background;
@@ -410,7 +411,7 @@ function render2D(dt) {
       c.stroke();
     }
     label(gearNo ? String(gearNo) : 'N', gx + gw / 2, 0.55, gearNo ? P.blue : P.muted, 16);
-    label(`${gearCount()}-SPEED`, gx + gw / 2, gh / 2 + 0.4, P.blue, 9);
+    label(`${gearCount(L)}-SPEED`, gx + gw / 2, gh / 2 + 0.4, P.blue, 9);
     if (L.scg) label(L.dog ? 'DOG BOX' : 'STRAIGHT-CUT', gx + gw / 2, gh / 2 + 0.75, P.blue, 9);
   }
   // throttle body: lights up when revving
@@ -443,7 +444,7 @@ function render2D(dt) {
   }
 
   // overheat banner
-  if (temp > hotLine() && Math.floor(clock * 2.5) % 2 === 0) {
+  if (temp > hotLine(L) && Math.floor(clock * 2.5) % 2 === 0) {
     const [sx] = toScreen((vl + vr) / 2, 0);
     c.font = `bold ${Math.round(20 * DPR)}px ui-monospace, monospace`;
     c.textAlign = 'center'; c.fillStyle = P.red;

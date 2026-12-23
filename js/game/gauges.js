@@ -7,7 +7,8 @@ function drawGauges(c, W, H) {
   const shopW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--shopw')) || 340;
   const k = THREE.MathUtils.clamp((innerWidth - shopW - 40) / 770, 0.55, 1);
   $('rev').style.setProperty('--k', k.toFixed(3));
-  const s = stats(), d = DPR * k;
+  const { rpm, temp, throttle, torque, power, heatGen, heatOut, gear: gearNo } = engine;
+  const s = stats(L), d = DPR * k;
   const gr = 62 * d, gy = H - 86 * d;
   const gauge = (cx, value, min, max, warn, title, unit, ticks, tickLabel) => {
     const a0 = Math.PI * 0.75, sweep = Math.PI * 1.5, ang = v => a0 + sweep * THREE.MathUtils.clamp((v - min) / (max - min), 0, 1);
@@ -39,7 +40,7 @@ function drawGauges(c, W, H) {
   const rticks = []; for (let t = 0; t <= rmax; t += rstep) rticks.push(t);
   const x1 = 232 * d, x2 = x1 + 150 * d;
   gauge(x1, rpm, 0, rmax, s.redline, 'RPM', Math.round(rpm).toString(), rticks, t => t / 1000);
-  gauge(x2, temp, 20, 140, hotLine(), 'COOLANT', `${Math.round(temp)}°C`, [20, 50, 80, 110, 140], t => t);
+  gauge(x2, temp, 20, 140, hotLine(L), 'COOLANT', `${Math.round(temp)}°C`, [20, 50, 80, 110, 140], t => t);
 
   // readouts
   const tx = x2 + gr + 30 * d;
@@ -47,7 +48,7 @@ function drawGauges(c, W, H) {
     ['POWER', `${fmt(power)} kW`, P.foreground],
     ['TORQUE', `${fmt(torque)} Nm`, P.foreground],
     ['HEAT IN / OUT', `${fmt(heatGen)} / ${fmt(Math.max(0, heatOut))} kW`, heatGen > heatOut * 1.05 && temp > 90 ? P.orange : P.foreground],
-    L.gbox ? ['GEAR', `${gearNo || 'N'} / ${gearCount()}${gearNo ? `  +${Math.round(gearBonus() * gearNo * 100)}% $` : ''}`, gearNo ? P.blue : P.foreground]
+    L.gbox ? ['GEAR', `${gearNo || 'N'} / ${gearCount(L)}${gearNo ? `  +${Math.round(gearBonus(L) * gearNo * 100)}% $` : ''}`, gearNo ? P.blue : P.foreground]
       : ['CYLINDERS', `${L.cyl}`, P.foreground],
     [L.throttle ? 'THROTTLE' : 'INCOME', L.throttle ? `${Math.round(throttle * 100)}%` : `$${fmt(income)}/s`, throttle > 0.05 ? P.green : P.foreground],
   ];
