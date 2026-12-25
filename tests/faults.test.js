@@ -4,7 +4,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
-const files = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'run.js', 'offers.js', 'income.js'];
+const files = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'run.js', 'offers.js', 'income.js', 'idle.js'];
 const NAMES = '{ UPGRADES, FAULTS, FAULT_MAX, FAULT_SHOWS_AT, createEngine, createRun, createIncome, memoryStore, shopOffers, freshLevels, faultLosses, totalLoss, stats, torqueAt }';
 const load = change => vm.runInNewContext(`${change(files.map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n'))}\n;(${NAMES})`);
 const real = load(source => source);

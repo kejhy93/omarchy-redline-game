@@ -63,15 +63,16 @@ function createRun(store) {
     return true;
   }
 
-  // Fits one more level of a part from the catalogue. Returns {} when it is bought, or why not:
-  // { refused: 'maxed' }, { refused: 'locked' } (needs or excludes another part, or fixes a fault it has not had), { refused: 'money', short: dollars }.
-  function buy(part) {
+  // Fits up to `levels` more of a part from the catalogue at once, as many of them as there is money and room for. Returns {}
+  // when any are bought, or why none are: { refused: 'maxed' }, { refused: 'locked' } (needs or excludes another part, or fixes
+  // a fault it has not had), { refused: 'money', short: dollars for one level }.
+  function buy(part, levels = 1) {
     const status = statusOf(part, parts, faults);
     if (status !== 'open') return { refused: status === 'maxed' ? 'maxed' : 'locked' };
-    const cost = costOf(part, parts);
-    if (money < cost) return { refused: 'money', short: cost - money };
-    money -= cost;
-    parts = Object.freeze({ ...parts, [part.id]: parts[part.id] + 1 });
+    const up = levelsUp(part, parts, levels, money);
+    if (!up.levels) return { refused: 'money', short: costOf(part, parts) - money };
+    money -= up.cost;
+    parts = Object.freeze(up.parts);
     return {};
   }
 

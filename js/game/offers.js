@@ -1,8 +1,8 @@
 'use strict';
 
 // ---- the shop's offers: what it says about each part right now -----------------------------------
-// Worked out from the run and the engine alone; the shop (shop.js) only shows it. Uses the parts catalogue (upgrades.js)
-// and fmt(). Runs without a browser: see tests/offers.test.js.
+// Worked out from the run and the engine alone; the shop (shop.js) only shows it. Uses the parts catalogue (upgrades.js),
+// payback() and crossingTemp() (idle.js), fmt() and fmtTime(). Runs without a browser: see tests/offers.test.js.
 
 const NEXT_PER_GROUP = 2;            // the most locked parts each group shows
 
@@ -22,40 +22,92 @@ function nextInLine(parts, faults) {
 // fitted all the same (an explosion took what it needed) keeps its row.
 const isListed = (u, status, parts, next) => status === 'open' || status === 'maxed' || status === 'locked' && (parts[u.id] > 0 || next.has(u.id));
 
-// One offer for every part, in catalogue order:
+const BUY_STEPS = [1, 10, 100, Infinity];          // the levels one press can ask for; Infinity is Max
+const stepName = step => step === Infinity ? 'MAX' : `×${step}`;
+const nextStep = step => BUY_STEPS[(BUY_STEPS.indexOf(step) + 1) % BUY_STEPS.length];
+// What a press buys now at this step: as much of it as the money and the part's maximum allow. With money for none of it,
+// one level, so there is a price to show.
+function batchOf(part, parts, money, step) {
+  const batch = levelsUp(part, parts, step, money);
+  return batch.levels ? batch : levelsUp(part, parts, 1);
+}
+// The levels to ask the run for. `shown` is what the part's row says, so that money earned since it was drawn can't add to
+// it; Shift asks for Max instead. Bulk buying comes with the first rebuild.
+const levelsAsked = (run, step, shift, shown = 1) => !run.rebuilt ? 1 : shift && step !== Infinity ? Infinity : shown;
+
+// One offer for every part, in catalogue order. `step` is the one chosen on the switch, which counts after a rebuild.
 //   part, status       the part, and where it stands: see statusOf()
 //   listed             whether the shop has a row for it: see isListed()
 //   affordable         it is open, and there is money for it
-//   level, price       'Lv 3/5' (empty for a one-off), and '$120' or why there is no price
+//   levels, count      how many levels a press buys now (1 if it can't pay for any), and '×7' to say so in bulk, or empty
+//   level, price       'Lv 3/5' (empty for a one-off), and '$120', the price of those levels, or why there is no price
 //   text               what it does, and what it needs, would cool, does now or is still losing to its fault
+//   figure             what those levels do to idle income and heat, or null: see figureFor(). The text is about them too
 //   summary            how the list of maxed parts names it
-function shopOffers(run, engine) {
-  const { parts, faults, money } = run, s = stats(parts), next = nextInLine(parts, faults);
+function shopOffers(run, engine, step = 1) {
+  const bulk = run.rebuilt ? step : 1, { parts, faults, money } = run, s = stats(parts), next = nextInLine(parts, faults), figures = figuresFor(parts, run.bonus);
   return UPGRADES.map(part => {
-    const { id, max, name } = part, level = parts[id], status = statusOf(part, parts, faults), cost = costOf(part, parts);
+    const { id, max, name } = part, level = parts[id], status = statusOf(part, parts, faults);
+    const { levels, cost } = status === 'open' ? batchOf(part, parts, money, bulk) : { levels: 1, cost: Infinity };
     const counted = max ? `${level}/${max}` : `${level}`;
     return {
       part, status,
       listed: isListed(part, status, parts, next),
       affordable: status === 'open' && money >= cost,
+      levels,
+      count: status === 'open' && bulk > 1 && max !== 1 ? `×${levels}` : '',
       level: id === 'cyl' || max === 1 ? '' : `Lv ${counted}`,
       price: status === 'open' ? '$' + fmt(cost) : status !== 'maxed' ? status : max === 1 ? 'fitted' : 'max',
-      text: offerText(part, status, s, parts, engine),
+      text: offerText(part, status, s, parts, engine, levels),
+      figure: status === 'open' ? figures.of(part, levels) : null,
       summary: id === 'cyl' ? `${level} cylinders` : max === 1 ? name : `${name} ${counted}`,
     };
   });
 }
 
-function offerText(part, status, s, parts, engine) {
+// The figure that leads an open part's line, as { text, tone }: '+$1.2K/s · 40s' ('gain'), '+$1.2K/s overheats' ('hot')
+// or '-$3.00/s' ('loss'). When the levels would take idle over the hot line, the warning and the temperature it would settle at
+// come first: 'overheats 111°, +$1.2K/s', or alone where there is no change in income to tell ('cross'). It is that terse so
+// that all of it fits on the narrowest row.
+function figureFor(part, parts, bonus, levels) {
+  const change = payback(part, parts, bonus, levels);
+  const crossing = !change || change.overheats ? crossingTemp(part, parts, levels) : null;
+  const amount = change && `${change.gain < 0 ? '-' : '+'}$${fmt(Math.abs(change.gain))}/s`;
+  // rounded up, so that it never reads as the hot line itself
+  if (crossing !== null) return { text: [`overheats ${Math.ceil(crossing)}°`, amount].filter(Boolean).join(', '), tone: 'cross' };
+  if (!change) return null;
+  if (change.gain < 0) return { text: amount, tone: 'loss' };
+  if (change.overheats) return { text: `${amount} overheats`, tone: 'hot' };
+  return { text: `${amount} · ${fmtTime(change.seconds)}`, tone: 'gain' };
+}
+
+// The figures move only with the fitted parts (replaced, never changed) and know-how, and the shop asks many times a
+// second, so each is worked out once for the two, and again when the levels a press buys change.
+let figured = null;
+function figuresFor(parts, bonus) {
+  if (figured?.parts !== parts || figured.bonus !== bonus) {
+    const kept = new Map();
+    const of = (part, levels) => {
+      let known = kept.get(part);
+      if (known?.levels !== levels) kept.set(part, known = { levels, figure: figureFor(part, parts, bonus, levels) });
+      return known.figure;
+    };
+    figured = { parts, bonus, of };
+  }
+  return figured;
+}
+
+function offerText(part, status, s, parts, engine, levels) {
   if (status === 'excluded') return `Can't fit with the ${excludedBy(part, parts).name.toLowerCase()}`;
   if (status === 'locked') return `Needs ${part.needs}`;
+  const desc = descFor(part, parts, levels);
   // parts that ease a fault say what it still takes
   const loss = part.fixes ? engine.losses[part.fixes] ?? 0 : 0;
-  if (loss >= 0.005) return `${part.desc} · losing ${Math.round(loss * 100)}% torque now`;
+  if (loss >= 0.005) return `${desc} · losing ${Math.round(loss * 100)}% torque now`;
   // parts that carry heat away, or make less of it, say how much cooler the next level would run
   const cools = part.effects && ('cooling' in part.effects || 'intercooling' in part.effects);
-  const gain = cools && status === 'open' ? engine.coolingGain(parts, part.id) : 0;
-  if (gain >= 0.05) return `${part.desc} · next: -${gain < 10 ? gain.toFixed(1) : Math.round(gain)} °C`;
+  const gain = cools && status === 'open' ? engine.coolingGain(parts, part.id, levels) : 0;
+  if (gain >= 0.05) return `${desc} · next${levels > 1 ? ` ${levels}` : ''}: -${gain < 10 ? gain.toFixed(1) : Math.round(gain)} °C`;
   // a value to show before the first level: every engine has a cylinder and a camshaft
-  return part.now && (parts[part.id] || part.id === 'cam') ? `${part.desc} · ${part.now(s, parts, engine, part)}` : part.desc;
+  return part.now && (parts[part.id] || part.id === 'cam') ? `${desc} · ${part.now(s, parts, engine, part)}` : desc;
 }

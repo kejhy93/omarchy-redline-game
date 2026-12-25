@@ -7,6 +7,7 @@
 // tests/engine.test.js.
 
 const AMBIENT = 20;                  // °C of the air, and of a cold engine
+const TEMP_MAX = 150;                // °C the coolant can't get past
 const DERATE_AT = 105;               // °C where the ECU starts pulling power
 const IDLE_CAP = 0.5;                // the most idle can be, as a share of the redline, so a rev always has somewhere to go
 const PEDAL_HEAT = 0.2;              // the extra heat a floored pedal makes for each kW
@@ -53,6 +54,15 @@ function stats(parts) {
 // torque at the crank: the pedal adds load; velocity stacks only pull near the redline; a light flywheel idles rough
 function torqueAt(parts, s, thr, r) {
   return s.tqCyl * parts.cyl * (1 + 0.3 * thr) * (1 + EFFECTS.stack.redlineTorque * parts.stack * Math.min(1, r / s.redline)) * (1 - (parts.fly ? 0.03 : 0) * (1 - thr));
+}
+// what the engine makes at an RPM with its faults taking `losses`: torque (Nm), power (kW) and the heat into the coolant (kW)
+function outputAt(parts, s, thr, rpm, losses) {
+  const healthy = torqueAt(parts, s, thr, rpm);   // the torque without faults
+  const torque = healthy * (1 - totalLoss(losses));
+  return {
+    torque, power: torque * rpm / 9549,
+    heatGen: healthy * rpm / 9549 * (1 - heatSpared(losses)) * s.heatRatio * (1 + PEDAL_HEAT * thr),
+  };
 }
 // the ECU's RPM share at a coolant temperature: full up to the hot line, then down to cutFloor over cutSpan °C
 const derateAt = (s, t) => Math.min(1, Math.max(s.cutFloor, 1 - (t - s.hot) / s.cutSpan));
@@ -183,15 +193,12 @@ function createEngine(random) {
     }
     // faults go by the plain RPM too, and there are none until it fires
     losses = crankLeft > 0 ? {} : faultLosses(parts, { rpm: econRpm, top: econRpm / s.redline, throttle, temp });
-    const healthy = torqueAt(parts, s, throttle, econRpm);   // the torque without faults
-    torque = healthy * (1 - totalLoss(losses));
-    power = torque * econRpm / 9549;
-    heatGen = healthy * econRpm / 9549 * (1 - heatSpared(losses)) * s.heatRatio * (1 + PEDAL_HEAT * throttle);
+    ({ torque, power, heatGen } = outputAt(parts, s, throttle, econRpm, losses));
     heatOut = s.K * (temp - AMBIENT);
     const teq = AMBIENT + heatGen / s.K;
     // the soak only comes in once the engine is warm, so revving a cold one still warms it faster than idling
     const lag = COOLANT_LAG + REV_SOAK * throttle * clamp((temp - SOAK_FROM) / (SOAK_FULL - SOAK_FROM), 0, 1);
-    temp = Math.min(150, temp + (teq - temp) * (1 - Math.exp(-dt / lag)));
+    temp = Math.min(TEMP_MAX, temp + (teq - temp) * (1 - Math.exp(-dt / lag)));
     return events;
   }
 
@@ -221,10 +228,10 @@ function createEngine(random) {
     };
   }
 
-  // how many °C one more level of a cooling part would take off where the coolant is settling right now.
+  // how many °C `levels` more of a cooling part would take off where the coolant is settling right now.
   // Above the line a cooler engine gets RPM back, which changes its heat and what the faults take, so solve
   // T = 20 + heat(share(T)) / K.
-  function coolingGain(parts, id) {
+  function coolingGain(parts, id, levels = 1) {
     // the power and the RPM it would have without the ECU cut, and the power without the faults either
     const uncut = 1 / Math.max(derate, 0.01), full = power / (1 - totalLoss(losses)) * uncut, fullRpm = econRpm * uncut;
     const settle = fitted => {
@@ -238,7 +245,7 @@ function createEngine(random) {
       for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (t - 20 - heat * share(t) > 0) hi = t; else lo = t; }
       return lo;
     };
-    return settle(parts) - settle({ ...parts, [id]: parts[id] + 1 });
+    return settle(parts) - settle({ ...parts, [id]: parts[id] + levels });
   }
 
   return {
