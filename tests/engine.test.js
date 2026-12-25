@@ -188,12 +188,12 @@ test('conditions: knock needs heat and timing, comes with load, and better fuel 
 // Holds the rev until the coolant has settled; returns the engine, and how far the coolant still wandered in the last 10 s
 function heldHot(parts) {
   const engine = started(parts, { temp: 90 });
-  run(engine, parts, 150, { rev: true });
+  run(engine, parts, 360, { rev: true });
   let lo = Infinity, hi = -Infinity;
   run(engine, parts, 10, { rev: true }, e => { lo = Math.min(lo, e.temp); hi = Math.max(hi, e.temp); });
   return { engine, wander: hi - lo };
 }
-const HOT = { cyl: 4, bore: 20, inj: 14, crank: 9, throttle: 1, spark: 5, comp: 1, turbo: 3, rad: 20, fan: 13, oil: 11, pump: 9 };
+const HOT = { cyl: 4, bore: 20, inj: 14, crank: 9, throttle: 1, spark: 5, comp: 1, turbo: 3, rad: 12, fan: 13, oil: 11, pump: 9 };
 
 test('knock costs torque once it is loud, and a light ping costs nothing', () => {
   const after = (levels, seconds = 6) => {
@@ -225,8 +225,8 @@ test('a knocking engine settles, and cooling it brings what coolingGain promises
 });
 
 test('spark and compression still raise the power of an engine that knocks', () => {
-  const POWERFUL = { ...HOT, comp: 0, spark: 4 }, BIG = { cyl: 3, bore: 20, inj: 14, crank: 10, throttle: 1, spark: 5, comp: 1, rad: 20, fan: 15, oil: 10, pump: 9 };
-  for (const [levels, id] of [[POWERFUL, 'spark'], [{ ...HOT, spark: 4, rad: 24, fan: 17 }, 'spark'], [{ ...HOT, spark: 4, comp: 3 }, 'spark'], [BIG, 'comp']]) {
+  const POWERFUL = { ...HOT, comp: 0, spark: 4 }, BIG = { cyl: 3, bore: 20, inj: 14, crank: 10, throttle: 1, spark: 5, comp: 1, rad: 12.4, fan: 15, oil: 10, pump: 9 };
+  for (const [levels, id] of [[POWERFUL, 'spark'], [{ ...HOT, spark: 4, rad: 15, fan: 17 }, 'spark'], [{ ...HOT, spark: 4, comp: 3 }, 'spark'], [BIG, 'comp']]) {
     const parts = build(levels), was = heldHot(parts).engine, is = heldHot({ ...parts, [id]: parts[id] + 1 }).engine;
     assert.ok(is.losses.knock > 0.001, `${id} ${JSON.stringify(levels)}: no knock`);
     assert.ok(is.power > was.power, `${id} ${JSON.stringify(levels)}: ${was.power} to ${is.power} kW`);
@@ -275,4 +275,36 @@ test('a blown engine stands still, earns nothing and cools down, until it is sta
   engine.start(parts, { temp: engine.temp });
   run(engine, parts, 10);
   assert.ok(!engine.cranking && engine.rpm > 200 && engine.power > 0);      // hot and uncooled, so the ECU holds it low
+});
+
+test('idle never goes above half the redline, even where that is under the stock 800 rpm', () => {
+  for (const [levels, idle] of [[{}, 800], [{ cam: 1 }, 880], [{ cam: 20 }, 900], [{ cyl: 8 }, 520], [{ cyl: 16 }, 380], [{ cam: 20, crank: 10 }, 2400]]) {
+    assert.equal(Math.round(stats(build(levels)).idle), idle, JSON.stringify(levels));
+  }
+});
+
+test('a build that idles at about 60 °C holds the rev for 20 to 30 seconds before the hot line', () => {
+  for (const levels of [{ bore: 5, cam: 4, rad: 6, fan: 1 }, { cyl: 2, bore: 10, inj: 6, crank: 3, cam: 8, spark: 3, rad: 14, fan: 18 }]) {
+    const parts = build({ throttle: 1, ...levels }), engine = started(parts, { temp: 60 });
+    run(engine, parts, 120);
+    assert.ok(Math.abs(engine.temp - 60) < 3, `idles at ${engine.temp} °C`);
+    let held = 0;
+    while (engine.temp <= hotLine(parts) && held < 60) { engine.step(STEP, parts, { rev: true }); held += STEP; }
+    assert.ok(held >= 20 && held <= 30, `${held} s`);
+  }
+});
+
+test('the engine is revving while the pedal is down: not without a pedal, while cranking or once blown', () => {
+  const parts = build({ throttle: 1 }), engine = started(parts);
+  engine.step(STEP, parts, { rev: true });
+  assert.equal(engine.revving, false);                       // still cranking
+  run(engine, parts, 5, { rev: true });
+  assert.equal(engine.revving, true);
+  engine.step(STEP, parts);
+  assert.equal(engine.revving, false);                       // at once, though the throttle is still closing
+  engine.step(STEP, build({}), { rev: true });
+  assert.equal(engine.revving, false);
+  engine.step(STEP, parts, { rev: true });
+  engine.blowUp();
+  assert.equal(engine.revving, false);
 });

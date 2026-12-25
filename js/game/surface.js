@@ -25,14 +25,17 @@ function build() {
   const rev = $('rev');
   rev.addEventListener('pointerdown', e => {
     _unlockSound();
-    if (!run.parts.throttle) return toast(`Fit the throttle pedal (key ${UPGRADES.find(u => u.id === 'throttle').key}) to rev`);
+    if (!run.parts.throttle) return toast(needsPedal());
     revButton = true; rev.setPointerCapture(e.pointerId);
   });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) rev.addEventListener(ev, () => { revButton = false; });
   addEventListener('pointerup', () => { revPointer = false; revButton = false; });
   addEventListener('blur', () => { revPointer = false; revButton = false; });
+  $('rev-toggle').onclick = requestRevToggle;
   addEventListener('pagehide', persist);
 }
+
+const needsPedal = () => `Fit the throttle pedal (key ${UPGRADES.find(u => u.id === 'throttle').key}) to rev`;
 
 function resized() {
   const shopW = Math.round(Math.min(340, Math.max(250, innerWidth * 0.28)));

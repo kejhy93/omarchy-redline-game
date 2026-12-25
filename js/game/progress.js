@@ -20,6 +20,7 @@ function reset() {
 }
 
 function startEngine(options) {
+  revToggle.off();                     // a new, reloaded or repaired engine isn't revving by itself
   engine.start(run.parts, options);
   if (run.exploded) engine.blowUp();   // a save of a blown engine is still blown
   motion.start(run.parts);
@@ -48,6 +49,7 @@ function wearEngine(dt) {
 
 function explode() {
   engine.blowUp();
+  revToggle.off();
   motion.explode(run.parts);
   forgetEngineEvents();
   forgetNotices('wear');
@@ -69,6 +71,14 @@ function requestRepair() {
   noise(0.12, 0.2, 3500);
   persist();
   refreshShop();
+}
+
+// Switches the REV toggle on or off. It needs the pedal, and an engine in one piece.
+function requestRevToggle() {
+  if (state !== 'playing' || run.exploded) return;
+  if (!run.parts.throttle) return toast(needsPedal());
+  if (revToggle.press()) sound(523, 0.1, 'triangle', 784, 0.05);
+  else sound(392, 0.1, 'triangle', 294, 0.05);
 }
 
 const knowhowPercent = () => Math.round((run.bonus - 1) * 100);

@@ -7,6 +7,7 @@ function drawGauges(c, W, H) {
   const shopW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--shopw')) || 340;
   const k = THREE.MathUtils.clamp((innerWidth - shopW - 40) / 770, 0.55, 1);
   $('rev').style.setProperty('--k', k.toFixed(3));
+  $('rev-toggle').style.setProperty('--k', k.toFixed(3));
   const { rpm, temp, throttle, torque, power, heatGen, heatOut, gear: gearNo } = engine, L = run.parts;
   const s = stats(L), d = DPR * k;
   const gr = 62 * d, gy = H - 86 * d;
