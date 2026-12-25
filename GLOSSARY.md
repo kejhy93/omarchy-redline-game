@@ -12,6 +12,9 @@ _Avoid_: Motor, simulation (that is the whole game stepping)
 Something the player buys and fits to the engine, at a level. The fitted parts decide what the engine can do.
 _Avoid_: Upgrade, item
 
+**Bank**:
+One row of cylinders. Up to eight make a single bank; more are a V of two, the odd-numbered cylinders in the far one.
+
 **Effect**:
 What one level of a part changes, as a number the player is told: +6% torque, -4% heat.
 

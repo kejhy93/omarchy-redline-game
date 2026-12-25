@@ -17,6 +17,8 @@ const wearRate = (parts, temp) => Math.max(0, temp - hotLine(parts)) ** 2 / 1500
 const turboPush = parts => parts.turbo * (1 + EFFECTS.wg.turboTorque * parts.wg);
 // gearbox: overall ratio per gear (1st = 1). An upshift drops the RPM by the step to the next ratio.
 const GEAR_RATIOS = [0, 1, 0.68, 0.5, 0.4, 0.33, 0.28];
+// past 6th the gearbox has no last gear: each ratio is 1/gear of the same, so it stays above zero and the steps get closer
+const gearRatio = gear => GEAR_RATIOS[gear] ?? GEAR_RATIOS[6] * 6 / gear;
 const gearCount = parts => parts.gbox ? 2 + parts.gbox : 0;
 
 // what the engine can do with these parts fitted. What each part adds is in its `effects` in the catalogue (upgrades.js);
@@ -24,7 +26,7 @@ const gearCount = parts => parts.gbox ? 2 + parts.gbox : 0;
 function stats(parts) {
   const { cyl, crank, fly, turbo, sc, wg, ic } = EFFECTS, extraCylinders = parts.cyl - 1;
   // a longer crank flexes more: each extra cylinder costs redline, forged crank (or light flywheel) levels win it back
-  const redlineRaw = 1800 + crank.redline * parts.crank + fly.redline * parts.fly, crankLoss = 1 + cyl.redlineLoss * extraCylinders;
+  const redlineRaw = 1800 + crank.redline * parts.crank + fly.redline * parts.fly, crankLoss = 1 - redlineLost(parts.cyl);
   const redline = Math.round(redlineRaw * crankLoss / 10) * 10;
   const idleRaw = 800 * multiplier('idle', parts);
   // boost heat: the turbo (hotter with a wastegate) or the supercharger, cooled by the intercooler
@@ -101,12 +103,12 @@ function createEngine(random) {
     if (gears && throttle > 0.5 && !on.gear) { on.gear = 1; events.push('shift'); }
     else if (on.gear && on.shiftLeft <= 0) {
       if (throttle < 0.3 && on.rpm <= s.idle * 1.08) on.gear = 0;
-      else if (on.gear > 1 && on.rpm < downAt) { on.gear--; on.rpm *= GEAR_RATIOS[on.gear] / GEAR_RATIOS[on.gear + 1]; events.push('shift'); }
+      else if (on.gear > 1 && on.rpm < downAt) { on.gear--; on.rpm *= gearRatio(on.gear) / gearRatio(on.gear + 1); events.push('shift'); }
     }
     let clutch = false;
     if (on.shiftLeft > 0) {
       on.shiftLeft -= dt; clutch = true;
-      if (on.shiftLeft <= 0) { on.gear++; on.rpm *= GEAR_RATIOS[on.gear] / GEAR_RATIOS[on.gear - 1]; events.push('shift', 'upshift'); }
+      if (on.shiftLeft <= 0) { on.gear++; on.rpm *= gearRatio(on.gear) / gearRatio(on.gear - 1); events.push('shift', 'upshift'); }
     } else if (on.gear && on.gear < gears && on.rpm >= s.redline * 0.95) on.shiftLeft = parts.dog ? 0.04 : 0.22;
     const load = on.gear ? 1 + 0.3 * (on.gear - 1) : 1;
     // rev limiter: a hard fuel cut at the redline until RPM drops ~80 rpm, then fuel comes back

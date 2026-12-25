@@ -273,7 +273,7 @@ test('weak spark follows the firing rate: high RPM and many cylinders, and coil 
 });
 
 test('more RPM still pays off all the way through weak spark, with or without coil packs', () => {
-  for (const coils of [0, 3]) for (const cyl of [2, 4, 6, 8]) {
+  for (const coils of [0, 3]) for (const cyl of [2, 4, 6, 8, 12, 16]) {
     const parts = { ...real.freshLevels(), cyl, coils };
     const power = rpm => rpm * (1 - real.faultLosses(parts, { ...FLAT_OUT, rpm }).weakspark);      // at the same torque
     for (let rpm = 1000; rpm < 30000; rpm += 200) assert.ok(power(rpm + 200) > power(rpm), `${cyl} cylinders at ${rpm} rpm`);

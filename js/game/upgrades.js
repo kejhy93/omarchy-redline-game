@@ -7,7 +7,12 @@
 //   (radiator, fan, pump) carries it away; past 105 °C the ECU pulls RPM until it cools, and the engine wears.
 // =============================================================================
 
-const FIRING_ORDERS = [[0], [0, 1], [0, 2, 1], [0, 2, 3, 1], [0, 1, 3, 4, 2], [0, 4, 2, 5, 1, 3], [0, 2, 4, 6, 1, 3, 5], [0, 5, 1, 4, 7, 2, 6, 3]];
+const FIRING_ORDERS = [[0], [0, 1], [0, 2, 1], [0, 2, 3, 1], [0, 1, 3, 4, 2], [0, 4, 2, 5, 1, 3], [0, 2, 4, 6, 1, 3, 5], [0, 5, 1, 4, 7, 2, 6, 3],
+  // 9 and up are a V: even indexes are one bank, odd ones the other
+  [0, 5, 2, 7, 4, 1, 6, 3, 8], [0, 9, 8, 3, 2, 5, 4, 7, 6, 1], [0, 5, 2, 7, 4, 9, 6, 1, 8, 3, 10], [0, 6, 4, 10, 2, 8, 5, 11, 1, 7, 3, 9],
+  [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5, 12], [0, 9, 4, 13, 2, 11, 6, 1, 8, 3, 12, 5, 10, 7], [0, 7, 2, 9, 4, 11, 6, 13, 8, 1, 10, 3, 12, 5, 14],
+  [0, 3, 8, 11, 2, 15, 10, 7, 14, 13, 6, 5, 12, 1, 4, 9]];
+const INLINE_MAX = 8;                // the most cylinders in one row: more are built as a V, two banks
 
 // Shop groups, by engine system. Each has its own accent colour (a PALETTE key) and owns a run of hotkeys.
 const GROUPS = [
@@ -36,12 +41,14 @@ const pct = share => `${share < 0 ? '-' : '+'}${Math.round(Math.abs(share) * 100
 // later block and fuel parts, the home row (A…J) for induction and exhaust, and K L , . for the drivetrain. Saves are keyed by id, so order is free.
 // `unlock` gets the fitted parts. `now` writes the shop's current-value text from the engine's stats, the fitted parts and the
 // engine itself. The catalogue is frozen: what the shop says about a part right now is in offers.js.
+// A level costs `base × growth` to the power of the levels bought; from level `late.from` on, `late` sets the price instead.
 // `effects` holds what one level does, and is the only place those numbers live: the engine and the income add them up, and
 // `desc` gets them to write the shop text. Shares: 0.06 = 6% more per level, -0.04 = 4% less.
 //   torque, heat, cooling, idle      multiply the engine's own; see multiplier()
 //   hotLine (°C)                     adds to it
 //   redline (rpm), redlineLoss       the first adds to the redline of a one-cylinder engine; then every extra cylinder takes
-//                                    its loss as a share of that sum, so on a long crank +400 rpm gives less than 400
+//                                    its loss as a share of that sum, so on a long crank +400 rpm gives less than 400.
+//                                    Past INLINE_MAX a cylinder takes bankRedlineLoss instead: two banks share a shorter crank
 //   boostHeat, turboTorque, turboHeat, intercooling, redlineTorque   act together in stats() and torqueAt(); turboTorque
 //                                    also squeezes the charge harder, which can blow the spark out: see faults.js
 //   gearIncome                       income per engaged gear
@@ -52,8 +59,8 @@ const pct = share => `${share < 0 ? '-' : '+'}${Math.round(Math.abs(share) * 100
 // `excludes` names a part that can't be fitted alongside this one in the same run.
 const UPGRADES = [
   // ---- block
-  { id: 'cyl', group: 'block', key: '1', name: 'Cylinder', effects: { redlineLoss: -0.06 }, desc: e => `Bolt on another piston: longer crank, ${pct(e.redlineLoss)} redline`, base: 150, growth: 10, max: 8,
-    now: (s, parts) => `${parts.cyl} of 8 cylinders` + (parts.cyl > 1 ? `, redline -${Math.round((1 - s.crankLoss) * 100)}%` : '') },
+  { id: 'cyl', group: 'block', key: '1', name: 'Cylinder', effects: { redlineLoss: -0.06, bankRedlineLoss: -0.02 }, desc: e => `Another piston: ${pct(e.redlineLoss)} redline, ${pct(e.bankRedlineLoss)} past ${INLINE_MAX}`, base: 150, growth: 12, late: { from: INLINE_MAX, base: 5e9, growth: 5 }, max: 16,
+    now: (s, parts, engine, u) => `${parts.cyl} of ${u.max} cylinders` + (parts.cyl > 1 ? `, redline -${Math.round((1 - s.crankLoss) * 100)}%` : '') },
   { id: 'bore', group: 'block', key: '2', name: 'Wider bore', effects: { torque: 0.25 }, desc: e => `${pct(e.torque)} torque per piston`, base: 10, growth: 1.18, perPiston: true,
     now: s => `${fmt(s.tqCyl)} Nm per piston` },
   { id: 'crank', group: 'block', key: '3', name: 'Forged crank', effects: { redline: 400 }, desc: e => `+${e.redline} RPM redline, heavier flywheel`, base: 100, growth: 1.25, excludes: 'fly',
@@ -107,7 +114,7 @@ const UPGRADES = [
     now: (s, parts) => `fires ${sparkAdvance(parts)}° before TDC` },
   { id: 'plugs', group: 'valve', name: 'Iridium plugs', fixes: 'blowout', effects: { faultLoss: -0.3 }, desc: e => `${pct(e.faultLoss)} blown sparks`, base: 4000, growth: 3, max: 3 },
   // ---- drivetrain: hold the rev and it climbs through the gears; each engaged gear adds to income
-  { id: 'gbox', group: 'drive', key: 'K', name: 'Gearbox', effects: { gearIncome: 0.06 }, desc: e => `+1 gear: ${pct(e.gearIncome)} $ per gear while you hold the rev`, base: 4000, growth: 3, max: 4,
+  { id: 'gbox', group: 'drive', key: 'K', name: 'Gearbox', effects: { gearIncome: 0.06 }, desc: e => `+1 gear: ${pct(e.gearIncome)} $ per gear while you hold the rev`, base: 4000, growth: 6, late: { from: 4, base: 5e8, growth: 10 },
     unlock: parts => parts.throttle >= 1, needs: 'Throttle pedal', now: (s, parts, engine) => `${gearCount(parts)}-speed, in ${engine.gear || 'N'}` },
   { id: 'scg', group: 'drive', key: 'L', name: 'Straight-cut gears', effects: { gearIncome: 0.02 }, desc: e => `${pct(e.gearIncome)} $ per gear, a loud gear whine`, base: 15000, growth: 1, max: 1,
     unlock: parts => parts.gbox >= 2, needs: 'Gearbox Lv 2' },
@@ -159,4 +166,10 @@ const excludedBy = (u, parts) => u.excludes && parts[u.excludes] > 0 ? UPGRADES.
 const statusOf = (u, parts, faults) => u.fixes && !parts[u.id] && !faults.includes(u.fixes) ? 'hidden' : isMaxed(u, parts) ? 'maxed' : excludedBy(u, parts) ? 'excluded' : u.unlock && !u.unlock(parts) ? 'locked' : 'open';
 // each extra cylinder needs its own copy of a per-piston part, so those get pricier (bought levels are kept)
 const pistonCost = parts => 1 + 0.4 * (parts.cyl - 1);
-const costOf = (u, parts) => u.base * Math.pow(u.growth, u.id === 'cyl' ? parts.cyl - 1 : parts[u.id]) * (u.perPiston ? pistonCost(parts) : 1);
+const costOf = (u, parts) => {
+  const level = parts[u.id], bought = u.id === 'cyl' ? level - 1 : level;          // the first cylinder came free
+  const price = u.late && level >= u.late.from ? u.late.base * Math.pow(u.late.growth, level - u.late.from) : u.base * Math.pow(u.growth, bought);
+  return price * (u.perPiston ? pistonCost(parts) : 1);
+};
+// the share of the redline a crank with this many cylinders has lost
+const redlineLost = cylinders => -(EFFECTS.cyl.redlineLoss * (Math.min(cylinders, INLINE_MAX) - 1) + EFFECTS.cyl.bankRedlineLoss * Math.max(0, cylinders - INLINE_MAX));

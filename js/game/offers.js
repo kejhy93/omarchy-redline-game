@@ -37,5 +37,5 @@ function offerText(part, status, s, parts, engine) {
   const gain = cools && status === 'open' ? engine.coolingGain(parts, part.id) : 0;
   if (gain >= 0.05) return `${part.desc} · next: -${gain < 10 ? gain.toFixed(1) : Math.round(gain)} °C`;
   // a value to show before the first level: every engine has a cylinder and a camshaft
-  return part.now && (parts[part.id] || part.id === 'cam') ? `${part.desc} · ${part.now(s, parts, engine)}` : part.desc;
+  return part.now && (parts[part.id] || part.id === 'cam') ? `${part.desc} · ${part.now(s, parts, engine, part)}` : part.desc;
 }
