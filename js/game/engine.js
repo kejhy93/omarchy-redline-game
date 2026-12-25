@@ -8,6 +8,11 @@
 
 const AMBIENT = 20;                  // °C of the air, and of a cold engine
 const DERATE_AT = 105;               // °C where the ECU starts pulling power
+const IDLE_CAP = 0.5;                // the most idle can be, as a share of the redline, so a rev always has somewhere to go
+const PEDAL_HEAT = 0.2;              // the extra heat a floored pedal makes for each kW
+const COOLANT_LAG = 5;               // seconds: how slowly the coolant follows the heat at idle
+const REV_SOAK = 25;                 // seconds more with the pedal floored on a warm engine: revs take a while to soak in
+const SOAK_FROM = 50, SOAK_FULL = 60; // °C where the soak starts to come in, and where all of it has
 // the coolant temperature where the ECU starts pulling power: better fuel takes more heat before it knocks
 const hotLine = parts => DERATE_AT + EFFECTS.race.hotLine * parts.race;
 // how much of a whole engine wears away each second at a coolant temperature: nothing up to the hot line, then faster and faster.
@@ -34,7 +39,7 @@ function stats(parts) {
   const boosted = { ...parts, turbo: turboPush(parts) };
   return {
     tqCyl: 12 * multiplier('torque', boosted),
-    redline, redlineRaw, crankLoss, idleRaw, idle: Math.min(redline, idleRaw),
+    redline, redlineRaw, crankLoss, idleRaw, idle: Math.min(IDLE_CAP * redline, idleRaw),
     // a forged crank adds flywheel mass, a light flywheel takes it away: how slowly the RPM answers
     inertia: (1 + parts.crank * 0.04 + extraCylinders * 0.05) / (1 + 0.15 * parts.fly),
     // kW shed per °C. Four cooling factors grow level by level against four power factors (bore, injectors, turbo, crank RPM)
@@ -66,6 +71,7 @@ function createEngine(random) {
   // cold start: seconds of cranking left and done, then the flare as it catches; plain RPM (see step); idle hunting
   let crankLeft, crankT, flare, econRpm, hunt, huntGoal, huntTimer;
   let blown = false;                   // it has exploded: it stands still until start()
+  let revving;                         // the pedal is down on a running engine
   const stopped = () => ({ rpm: 0, gear: 0, shiftLeft: 0, fuelCut: false });
 
   // cold start: the starter cranks for a moment (longer with more cylinders), then it catches and flares.
@@ -76,12 +82,12 @@ function createEngine(random) {
     derate = 1; losses = {}; torque = 0; power = 0; heatGen = 0; heatOut = 0;
     crankLeft = (0.8 + 0.08 * parts.cyl) * crankScale; crankT = 0; flare = 0; econRpm = 0;
     hunt = 0; huntGoal = 0; huntTimer = 0;
-    blown = false;
+    blown = false; revving = false;
   }
 
   // The engine explodes: it stops dead, makes nothing and only cools down, until the next start().
   function blowUp() {
-    blown = true;
+    blown = true; revving = false;
     crank = stopped(); plainCrank = stopped();
     throttle = 0; boost = 0; catchMiss = 0; crankLeft = 0; flare = 0; econRpm = 0;
     derate = 1; losses = {}; torque = 0; power = 0; heatGen = 0;
@@ -132,6 +138,7 @@ function createEngine(random) {
       return events;
     }
     const pedal = parts.throttle && rev && crankLeft <= 0;
+    revving = !!pedal;
     const want = pedal ? 1 : 0, wasThrottle = throttle;
     // throttle lag: one throttle plate and a long plenum fill slowly; individual throttle bodies answer at once
     throttle = damp(throttle, want, parts.itb ? (want > throttle ? 4.5 : 3.5) : (want > throttle ? 1.1 : 1.2), dt);
@@ -179,10 +186,12 @@ function createEngine(random) {
     const healthy = torqueAt(parts, s, throttle, econRpm);   // the torque without faults
     torque = healthy * (1 - totalLoss(losses));
     power = torque * econRpm / 9549;
-    heatGen = healthy * econRpm / 9549 * (1 - heatSpared(losses)) * s.heatRatio * (1 + 0.8 * throttle);
+    heatGen = healthy * econRpm / 9549 * (1 - heatSpared(losses)) * s.heatRatio * (1 + PEDAL_HEAT * throttle);
     heatOut = s.K * (temp - AMBIENT);
     const teq = AMBIENT + heatGen / s.K;
-    temp = Math.min(150, temp + (teq - temp) * (1 - Math.exp(-dt / 5)));
+    // the soak only comes in once the engine is warm, so revving a cold one still warms it faster than idling
+    const lag = COOLANT_LAG + REV_SOAK * throttle * clamp((temp - SOAK_FROM) / (SOAK_FULL - SOAK_FROM), 0, 1);
+    temp = Math.min(150, temp + (teq - temp) * (1 - Math.exp(-dt / lag)));
     return events;
   }
 
@@ -219,7 +228,7 @@ function createEngine(random) {
     // the power and the RPM it would have without the ECU cut, and the power without the faults either
     const uncut = 1 / Math.max(derate, 0.01), full = power / (1 - totalLoss(losses)) * uncut, fullRpm = econRpm * uncut;
     const settle = fitted => {
-      const s = stats(fitted), heat = full * s.heatRatio * (1 + 0.8 * throttle) / s.K;
+      const s = stats(fitted), heat = full * s.heatRatio * (1 + PEDAL_HEAT * throttle) / s.K;
       // the share of the full power still making heat at a coolant temperature
       const share = t => {
         const cut = derateAt(s, t), rpm = fullRpm * cut;
@@ -237,6 +246,7 @@ function createEngine(random) {
     get rpm() { return crank.rpm; },
     get temp() { return temp; },            // coolant, °C
     get throttle() { return throttle; },    // 0..1, after the lag
+    get revving() { return revving; },      // the pedal is down now, before any lag
     get boost() { return boost; },          // 0..1
     get gear() { return crank.gear; },      // 0 = neutral
     // the gear income counts: `gear` without feel. Usually the same; when you lift off right at a shift, one may make it and

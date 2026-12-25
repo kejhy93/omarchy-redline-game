@@ -61,7 +61,7 @@ test('a fault takes its heat along with its torque, unless it still heats the co
     const parts = build({ throttle: 1, rad: 20, ...levels }), engine = createEngine(() => 0.5);
     engine.start(parts);
     for (let i = 0; i < 20 * 120; i++) engine.step(1 / 120, parts, { rev: true });
-    return [engine.heatGen / engine.power / (1 + 0.8 * engine.throttle), engine.losses];
+    return [engine.heatGen / engine.power / (1 + 0.2 * engine.throttle), engine.losses];
   };
   const [stalling, none] = heatPerTorque({}), [both, losses] = heatPerTorque({ bore: 2 });
   assert.ok(none.rattle === 0 && none.stall > 0.03);
@@ -137,7 +137,7 @@ test('feel never moves money through a fault: other idle hunting, same earnings'
 test('the cooling estimate comes true when the loss changes with the RPM cooling wins back', () => {
   const { createEngine, freshLevels, stats } = whirring;
   const parts = { ...freshLevels(), cyl: 4, bore: 12, crank: 20, throttle: 1, rad: 130 }, engine = createEngine(() => 0.5);
-  const settle = fitted => { for (let i = 0; i < 180 * 60; i++) engine.step(1 / 60, fitted, { rev: true }); return engine.temp; };
+  const settle = fitted => { for (let i = 0; i < 360 * 60; i++) engine.step(1 / 60, fitted, { rev: true }); return engine.temp; };
   engine.start(parts);
   const was = settle(parts), gain = engine.coolingGain(parts, 'rad');
   assert.ok(engine.derate < 0.95 && engine.losses.whirr > 0.05 && engine.losses.whirr < 0.24, `derate ${engine.derate}, loss ${engine.losses.whirr}`);
@@ -150,9 +150,9 @@ test('the cooling estimate comes true when the loss changes with the RPM cooling
 test('the cooling estimate comes true for an engine that knocks, while the ECU cuts and below the hot line', () => {
   const { createEngine, freshLevels } = real;
   const base = { ...freshLevels(), cyl: 4, bore: 20, inj: 14, crank: 9, throttle: 1, spark: 5, comp: 3, turbo: 3, fan: 13, oil: 11, pump: 9 };
-  for (const [levels, cutting] of [[{ rad: 20 }, true], [{ rad: 66, fan: 25 }, false]]) {
+  for (const [levels, cutting] of [[{ rad: 12 }, true], [{ rad: 43, fan: 25 }, false]]) {
     const parts = { ...base, ...levels }, engine = createEngine(() => 0.5), { rad } = parts;
-    const settle = fitted => { for (let i = 0; i < 180 * 60; i++) engine.step(1 / 60, fitted, { rev: true }); return engine.temp; };
+    const settle = fitted => { for (let i = 0; i < 360 * 60; i++) engine.step(1 / 60, fitted, { rev: true }); return engine.temp; };
     engine.start(parts);
     const was = settle(parts), gain = engine.coolingGain(parts, 'rad'), about = `at ${was} °C, losing ${engine.losses.knock}`;
     assert.ok(engine.losses.knock > 0.002 && (engine.derate < 1) === cutting, about);
@@ -163,11 +163,11 @@ test('the cooling estimate comes true for an engine that knocks, while the ECU c
 
 test('all four faults at once: the coolant settles, cooling does what it promises, and every fix gives power back', () => {
   const { createEngine, freshLevels, UPGRADES } = real;
-  const parts = { ...freshLevels(), cyl: 6, bore: 20, inj: 14, crank: 26, throttle: 1, spark: 5, comp: 2, turbo: 4, rad: 30, fan: 24, oil: 22, pump: 20 };
+  const parts = { ...freshLevels(), cyl: 6, bore: 20, inj: 14, crank: 26, throttle: 1, spark: 5, comp: 2, turbo: 4, rad: 19, fan: 24, oil: 22, pump: 20 };
   const settled = fitted => {
     const engine = createEngine(() => 0.5);
     engine.start(fitted, { temp: 90 });
-    for (let i = 0; i < 180 * 60; i++) engine.step(1 / 60, fitted, { rev: true });
+    for (let i = 0; i < 360 * 60; i++) engine.step(1 / 60, fitted, { rev: true });
     return engine;
   };
   const engine = settled(parts), { temp, power } = engine, gain = engine.coolingGain(parts, 'rad');

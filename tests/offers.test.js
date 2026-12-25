@@ -95,3 +95,11 @@ test('the catalogue cannot be changed, and no two parts share a hotkey', () => {
   assert.deepEqual(codes.filter((code, i) => codes.indexOf(code) !== i), []);
   for (const code of codes) assert.match(code, /^(Digit\d|Numpad\d|Key[A-Z]|Comma|Period)$/);
 });
+
+test('the camshaft says it is held back once idle reaches half the redline, and stays on sale', () => {
+  assert.match(shop({ cam: 1 }).offer('cam').text, / · idles at 880 rpm$/);
+  for (const levels of [{ cam: 2 }, { cyl: 3 }]) {
+    const { status, text } = shop(levels).offer('cam');
+    assert.deepEqual([status, text.endsWith(' · held back by the redline')], ['open', true], JSON.stringify(levels));
+  }
+});

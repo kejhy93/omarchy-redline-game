@@ -11,8 +11,10 @@ function noticeFaults() {
 
 // One step of the game: run the engine, react to what it did, earn, and answer the keys.
 function update(dt) {
+  if (wasPressed('revToggle')) requestRevToggle();
   // While the sound engine is still loading the crank waits for it, so the start is heard.
-  const events = engine.step(dt, run.parts, { rev: isHeld('action') || revPointer || revButton, holdCrank: enginePending() });
+  const events = engine.step(dt, run.parts, { rev: isHeld('action') || revPointer || revButton || revToggle.on, holdCrank: enginePending() });
+  revToggle.advance(dt);
   for (const event of events) {
     if (event === 'caught') motion.caught(random);
     else if (event === 'upshift') { if (run.parts.dog) shake = Math.max(shake, 0.03); }

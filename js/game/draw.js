@@ -17,14 +17,19 @@ function draw(dt) {
   texture.needsUpdate = true;
 
   _setText($('money'), '$' + fmt(run.money));
-  _setText($('rate'), `$${fmt(income.rate)} / s${run.knowhow ? `  ·  ×${run.bonus.toFixed(1)} know-how` : ''}`);
+  _setText($('rate'), `$${fmt(income.rate)} / s${revBonus(engine, L) > 1 ? `  ·  REV ×${REV_BONUS}` : ''}${run.knowhow ? `  ·  ×${run.bonus.toFixed(1)} know-how` : ''}`);
   _setText($('sound-btn'), _muted ? 'OFF' : 'ON');
   const rev = $('rev');
   rev.classList.toggle('locked', !L.throttle);
-  rev.classList.toggle('held', revButton);
+  rev.classList.toggle('held', revButton || revToggle.on);
   rev.classList.toggle('hot', now.overheating);
   rev.style.setProperty('--t', throttle.toFixed(3));
   _setText($('rev-sub'), now.exploded ? 'blown' : !L.throttle ? 'locked' : now.overheating ? 'too hot' : revButton || throttle > 0.05 ? `${Math.round(rpm)}` : 'hold');
+  const toggle = $('rev-toggle');
+  toggle.classList.toggle('locked', !L.throttle || now.exploded);
+  toggle.classList.toggle('on', revToggle.on);
+  toggle.classList.toggle('hot', revToggle.on && now.overheating);
+  _setText($('rev-toggle-sub'), revToggle.on ? `${Math.ceil(revToggle.left)}s left` : `${REV_TOGGLE_SECONDS}s · key '`);
   shopTimer -= dt;
   if (shopTimer <= 0) { shopTimer = 0.12; refreshShop(); }
 }

@@ -104,7 +104,7 @@ const UPGRADES = [
     unlock: parts => parts.hdr >= 1, needs: 'Headers Lv 1' },
   // ---- valvetrain & ignition
   { id: 'cam', group: 'valve', key: '8', name: 'Sport camshaft', effects: { idle: 0.1 }, desc: e => `${pct(e.idle)} idle RPM`, base: 25, growth: 1.2,
-    now: s => s.idleRaw > s.redline ? 'held back by the redline' : `idles at ${Math.round(s.idle)} rpm` },
+    now: s => s.idleRaw > s.idle ? 'held back by the redline' : `idles at ${Math.round(s.idle)} rpm` },
   { id: 'springs', group: 'valve', name: 'Valve springs', fixes: 'float', effects: { faultLoss: -0.3 }, desc: e => `${pct(e.faultLoss)} valve float`, base: 6000, growth: 4, max: 3,
     now: (s, parts) => SPRING_TYPES[parts.springs] },
   { id: 'overlap', group: 'valve', key: '9', name: 'Valve overlap', effects: { torque: 0.06 }, desc: e => `${pct(e.torque)} torque`, base: 150, growth: 2.4, max: 4,

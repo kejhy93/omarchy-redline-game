@@ -30,7 +30,7 @@ function buy(index) {
     toast(`${u.name} fitted · no ${UPGRADES.find(x => x.id === u.excludes).name.toLowerCase()} this run`);
     sound(520, 0.15, 'triangle', 780, 0.07);
   } else if (u.id === 'throttle') {
-    toast('Throttle fitted: hold REV or Space to rev');
+    toast(`Throttle fitted: hold REV or Space, or press ' for ${REV_TOGGLE_SECONDS} s`);
     sound(440, 0.2, 'triangle', 880, 0.08);
   } else sound(620 + Math.min(L[u.id], 40) * 12, 0.08, 'triangle', 990, 0.07);
   persist();

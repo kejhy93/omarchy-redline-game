@@ -85,3 +85,33 @@ test('the paying gear forgets the last run on a restart', () => {
   engine.start(parts);
   assert.equal(engine.payingGear, 0);
 });
+
+test('revving doubles income up to the hot line, and not past it', () => {
+  const revving = temp => ({ power: 10, payingGear: 0, revving: true, temp });
+  near(pays(revving(60)), 24);
+  near(pays(revving(105)), 24);
+  near(pays(revving(105.1)), 12);
+  near(pays(revving(107), { race: 1 }), 24);                 // race fuel moves the hot line
+  near(pays({ power: 10, payingGear: 0, revving: false, temp: 60 }), 12);
+});
+
+test('revving, lifting off near the hot line and revving again earns 2 to 4 times idle', () => {
+  // a mid-game build that idles in the seventies, with and without a gearbox
+  const L = { throttle: 1, cyl: 6, bore: 65, crank: 31, comp: 3, pin: 1, inj: 51, cai: 3, hdr: 3, muf: 1, pipes: 1, cat: 1, cam: 52, overlap: 4, spark: 5, rad: 43, fan: 28, oil: 24, pump: 20 };
+  for (const gbox of [0, 2]) {
+    const earned = active => {
+      const engine = createEngine(() => 0.5), income = createIncome(), run = runWith({ ...freshLevels(), ...L, gbox });
+      engine.start(run.parts, { temp: 75 });
+      for (let i = 0; i < 60 / STEP; i++) engine.step(STEP, run.parts);
+      let on = true;
+      for (let i = 0; i < 180 / STEP; i++) {
+        if (engine.temp >= 104) on = false; else if (engine.temp <= 94) on = true;
+        engine.step(STEP, run.parts, { rev: active && on });
+        income.earn(STEP, engine, run);
+      }
+      return run.earned;
+    };
+    const ratio = earned(true) / earned(false);
+    assert.ok(ratio >= 2 && ratio <= 4, `gearbox ${gbox}: ${ratio}`);
+  }
+});

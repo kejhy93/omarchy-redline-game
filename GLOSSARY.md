@@ -36,8 +36,23 @@ _Avoid_: Problem, wear, damage
 **Feel**:
 Engine behaviour that is seen and heard but never changes what the engine earns, such as idle hunting, the flare on starting, or bouncing off the limiter.
 
+**REV**:
+Asking the engine for revs: holding the pedal (the REV button, Space or the mouse), or the REV toggle.
+_Avoid_: Throttle (that is how far the pedal has got, after its lag)
+
+**REV toggle**:
+One press keeps REV on for 20 seconds, past the hot line too; another press switches it off.
+_Avoid_: Latch, auto-clicker
+
+**REV bonus**:
+What multiplies income while REV is on and the coolant is not past the hot line.
+_Avoid_: Boost (that is the turbo's or supercharger's)
+
+**Idle cap**:
+Idle can never go above half the redline, so there is always somewhere to rev to.
+
 **Income**:
-The dollars the engine's power brings in each second, raised by the gear it is in and by know-how.
+The dollars the engine's power brings in each second, raised by the gear it is in, by the REV bonus and by know-how.
 _Avoid_: Earned (that is the run's total so far)
 
 **Hot line**:
