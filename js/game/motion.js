@@ -9,20 +9,24 @@
 // them into marching backwards (wagon-wheel effect)
 const FLOW_STEP_MAX = 0.09;
 
+// belts: the furthest the crank's pulleys drive them in one frame, in radians. The belts' radii in engine-drawing.js turn
+// this into under 0.06 units of belt, well under half the 0.16 period of their teeth, for the same reason
+const BELT_STEP_MAX = 0.16;
+
 // Whether a firing misses, when `share` of them do: `slot` is its place among the `n` in a cycle. Steps of the golden ratio
 // spread one cylinder's misses evenly over its cycles, and the slots set the cylinders apart, so none of them looks dead.
 const firingMisses = (cycle, slot, n, share) => (((cycle * 0.6180339887498949 + slot / n) % 1) + 1) % 1 < share;
 
 // `random` (0..1) scatters the puffs and the steam
 function createMotion(random) {
-  let crankDeg, flow, fanAngle, turboAngle, puffs, steam;
+  let crankDeg, beltTurn, flow, fanAngle, turboAngle, puffs, steam;
   let debris, smoke, sinceBlast;       // what an explosion throws out; seconds since it, or null without one
   let appear, lastCycle;               // by cylinder: 0 to 1 as it is bolted on; the exhaust cycle it was last seen in
   let misses, sparkCycle;              // by cylinder: whether its latest firing missed; the cycle that firing began
 
   // a new engine, standing still, with every fitted cylinder in place
   function start(parts) {
-    crankDeg = 0; flow = 0; fanAngle = 0; turboAngle = 0;
+    crankDeg = 0; beltTurn = 0; flow = 0; fanAngle = 0; turboAngle = 0;
     puffs = []; steam = [];
     debris = []; smoke = []; sinceBlast = null;
     appear = Array.from({ length: FIRING_ORDERS.length }, (_, i) => i < parts.cyl ? 1 : 0);
@@ -47,6 +51,7 @@ function createMotion(random) {
   function advance(dt, { rpm, boost }, now, parts) {
     const vr = 1.1 * Math.pow(Math.max(rpm, 0) / 1000, 0.8);     // slowed down so the eye can follow
     crankDeg += vr * 360 * dt;
+    beltTurn += Math.min(BELT_STEP_MAX, vr * 2 * Math.PI * dt);
     // the flow saturates with RPM, and each frame's step is capped
     const flowRaw = now.turning ? 0.6 + 0.12 * Math.min(parts.pump, 20) + rpm / 4000 : 0;
     flow += Math.min(FLOW_STEP_MAX, dt * 2.6 * Math.tanh(flowRaw / 2.6));
@@ -89,6 +94,7 @@ function createMotion(random) {
   return {
     start, caught, explode, advance,
     get crankDeg() { return crankDeg; },        // degrees turned since the start
+    get beltTurn() { return beltTurn; },        // radians of crank the belts have followed: all of them, up to a limit
     get flow() { return flow; },                // how far the coolant dashes have run
     get fanAngle() { return fanAngle; },        // radians
     get turboAngle() { return turboAngle; },    // radians
