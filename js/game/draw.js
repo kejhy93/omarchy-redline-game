@@ -24,7 +24,7 @@ function draw(dt) {
   rev.classList.toggle('held', revButton);
   rev.classList.toggle('hot', now.overheating);
   rev.style.setProperty('--t', throttle.toFixed(3));
-  _setText($('rev-sub'), !L.throttle ? 'locked' : now.exploded ? 'blown' : now.overheating ? 'too hot' : revButton || throttle > 0.05 ? `${Math.round(rpm)}` : 'hold');
+  _setText($('rev-sub'), now.exploded ? 'blown' : !L.throttle ? 'locked' : now.overheating ? 'too hot' : revButton || throttle > 0.05 ? `${Math.round(rpm)}` : 'hold');
   shopTimer -= dt;
   if (shopTimer <= 0) { shopTimer = 0.12; refreshShop(); }
 }

@@ -288,8 +288,10 @@ function drawIntercooler({ c, px, strokeRect, poly, label, L, fg, xF, tailY, end
   if (!L.ic) return;
   const ix = xF + 0.9, iy = -5.7, iw = 1.7, ih = 1.3;
   const charge = mix(P.magenta, P.cyan, 0.6);
-  poly(L.sc ? [[xF + 0.55, -3.8], [xF + 0.7, -3.8], [xF + 0.7, iy + 0.3], [ix, iy + 0.3]] : [[xF + 0.55, tailY + 0.5], [xF + 0.55, iy + 0.3], [ix, iy + 0.3]], mix(P.background, P.magenta, 0.55), 0.22);
-  poly([[ix, iy + ih - 0.3], [end2 + 0.1, iy + ih - 0.3]], mix(P.background, charge, 0.55), 0.22);
+  if (L.sc || L.turbo) {             // an explosion can take the charger and leave the intercooler
+    poly(L.sc ? [[xF + 0.55, -3.8], [xF + 0.7, -3.8], [xF + 0.7, iy + 0.3], [ix, iy + 0.3]] : [[xF + 0.55, tailY + 0.5], [xF + 0.55, iy + 0.3], [ix, iy + 0.3]], mix(P.background, P.magenta, 0.55), 0.22);
+    poly([[ix, iy + ih - 0.3], [end2 + 0.1, iy + ih - 0.3]], mix(P.background, charge, 0.55), 0.22);
+  }
   const g = c.createLinearGradient(ix, 0, ix + iw, 0);
   g.addColorStop(0, rgba(P.magenta, 0.25)); g.addColorStop(1, rgba(P.cyan, 0.25));
   strokeRect(ix, iy, iw, ih, g, mix(fg, P.cyan, 0.4), 1.5);
@@ -512,23 +514,26 @@ function drawColdAirIntake({ c, px, poly, label, L, fg }) {
   label(`COLD AIR LV ${L.cai}`, ax2 - 0.3, ay2 - 0.7, P.muted, 9);
 }
 
-// individual throttle bodies: one butterfly per cylinder, velocity stack trumpets on top
+// individual throttle bodies: one butterfly per cylinder, velocity stack trumpets on top. An explosion can leave the
+// trumpets without the bodies, and they still add torque, so they show alone: on the cam cover, clear of a single throttle body.
 function drawThrottleBodies({ c, px, label, L, throttle, fg, n, appear }) {
-  if (!L.itb) return;
-  const stackLen = L.stack ? 0.2 + 0.15 * L.stack : 0, iy2 = -7.6;
+  if (!L.itb && !L.stack) return;
+  const stackLen = L.stack ? 0.2 + 0.15 * L.stack : 0, iy2 = L.itb ? -7.6 : -6.83;
   for (let i = 0; i < n; i++) {
     c.globalAlpha = appear[i];
-    const tx = i * S - 0.75;
+    const tx = i * S - (L.itb ? 0.75 : 0.3);
     if (stackLen) {
       c.beginPath(); c.moveTo(tx - 0.2, iy2 - 0.22); c.quadraticCurveTo(tx - 0.2, iy2 - 0.22 - stackLen, tx - 0.36, iy2 - 0.28 - stackLen);
       c.moveTo(tx + 0.2, iy2 - 0.22); c.quadraticCurveTo(tx + 0.2, iy2 - 0.22 - stackLen, tx + 0.36, iy2 - 0.28 - stackLen);
       c.strokeStyle = mix(fg, P.orange, 0.5); c.lineWidth = px(2); c.stroke();
     }
+    if (!L.itb) continue;
     c.strokeStyle = mix(fg, P.green, throttle); c.lineWidth = px(2);
     c.beginPath(); c.arc(tx, iy2, 0.22, 0, Math.PI * 2); c.stroke();
     c.beginPath(); const ta = Math.PI / 2 - throttle * Math.PI / 2.2; c.moveTo(tx - Math.cos(ta) * 0.22, iy2 - Math.sin(ta) * 0.22); c.lineTo(tx + Math.cos(ta) * 0.22, iy2 + Math.sin(ta) * 0.22); c.stroke();
   }
   c.globalAlpha = 1;
+  if (!L.itb) return label(`STACKS LV ${L.stack}`, -S / 2 - 0.15, -6.35, P.muted, 10, 'right');
   label(L.stack ? `ITB + STACKS LV ${L.stack}` : 'ITB', -0.75, iy2 - 0.5 - stackLen, throttle > 0.1 ? P.green : P.muted, 10);
 }
 

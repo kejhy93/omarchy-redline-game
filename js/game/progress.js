@@ -5,6 +5,7 @@
 function freshRun() {
   score = 0; income.forget(); rebuildSeen = -1;
   forgetFades();                       // a new run starts with no pending shop fade-outs
+  forgetNotices();
   startEngine({ crankScale: 1.6 });    // a freshly built engine cranks a little longer
   showBest();
 }
@@ -12,6 +13,7 @@ function freshRun() {
 function reset() {
   const { resumed, temp } = run.load();
   score = run.earned; income.forget(); rebuildSeen = -1;
+  forgetNotices();
   startEngine({ temp: temp ?? AMBIENT });
   showBest();
   $('start-word').textContent = resumed ? 'to fire it back up' : 'to start the engine';
@@ -22,7 +24,6 @@ function startEngine(options) {
   if (run.exploded) engine.blowUp();   // a save of a blown engine is still blown
   motion.start(run.parts);
   forgetEngineEvents();
-  forgetNotices();
 }
 
 function persist() {
@@ -42,14 +43,14 @@ function wearEngine(dt) {
   const before = run.wear;
   if (run.wearDown(wearRate(run.parts, engine.temp) * dt)) return explode();
   const passed = WEAR_WARNINGS.findLast(at => before < at && run.wear >= at);
-  if (passed) notify(`Engine ${Math.round(passed * 100)}% worn · repair it with ${REPAIR_KEY} before it blows`);
+  if (passed) notify(`Engine ${Math.round(passed * 100)}% worn · repair it with ${REPAIR_KEY} before it blows`, 'wear');
 }
 
 function explode() {
   engine.blowUp();
   motion.explode(run.parts);
   forgetEngineEvents();
-  forgetNotices();
+  forgetNotices('wear');
   shake = Math.max(shake, 0.7);
   noise(1.6, 0.6, 500); noise(0.35, 0.4, 4000);
   sound(90, 1.2, 'sawtooth', 25, 0.3);
@@ -62,6 +63,7 @@ function requestRepair() {
   if (!run.wear) return;
   const dead = run.exploded, cost = run.repair();
   if (dead) startEngine({ temp: engine.temp });                        // it fires up again by itself
+  forgetNotices('wear');                                               // the warnings are about wear that is gone
   toast(`Engine repaired for $${fmt(cost)}`);
   [262, 330, 392].forEach((f, i) => setTimeout(() => sound(f, 0.15, 'triangle', f, 0.07), i * 80));
   noise(0.12, 0.2, 3500);

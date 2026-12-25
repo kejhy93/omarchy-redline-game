@@ -138,3 +138,17 @@ test('an exploded engine shows it, with the pieces while they fly', () => {
   assert.equal(count(true, { sinceBlast: 5, debris: [piece] }), count(true) + 1);
   assert.ok(count(true, { sinceBlast: 0.1 }) > count(true, { sinceBlast: 5 }));                 // the flash
 });
+
+// an explosion takes a level off every part, so some are left without the one they were fitted to
+test('an intercooler left without a turbo or supercharger has no charge pipes', () => {
+  const pipes = levels => picture(levels, 0).shapes.filter(shape => JSON.parse(shape)[4].lineWidth === 0.22).length;
+  assert.equal(pipes({ ic: 1 }), pipes({}));
+  for (const charger of [{ turbo: 1 }, { sc: 1 }]) assert.ok(pipes({ ...charger, ic: 1 }) >= 2);
+  assert.ok(picture({ ic: 1 }, 0).labels.some(l => l.text === 'INTERCOOLER LV 1'));
+});
+
+test('velocity stacks left without throttle bodies still show, with no butterflies', () => {
+  const bare = picture({}, 0).shapes.length, stacks = picture({ stack: 2 }, 0), both = picture({ itb: 1, stack: 2 }, 0);
+  assert.ok(stacks.shapes.length > bare && stacks.shapes.length < both.shapes.length);
+  assert.ok(stacks.labels.some(l => l.text === 'STACKS LV 2'));
+});
