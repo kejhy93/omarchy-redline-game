@@ -11,19 +11,20 @@ const STUBS = `const ACTIONS = {};
   const THREE = { MathUtils: { clamp: (x, lo, hi) => Math.max(lo, Math.min(hi, x)) } };
   Math.random = () => 0.5;`;
 const source = ['engine.js', 'upgrades.js', 'faults.js', 'colors.js', 'engine-drawing.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { drawEngine, layout, cylinderAt, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX } =
-  vm.runInNewContext(`${STUBS}\n${source}\n;({ drawEngine, layout, cylinderAt, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX })`);
+const { drawEngine, pistonAt, DECK, layout, cylinderAt, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX } =
+  vm.runInNewContext(`${STUBS}\n${source}\n;({ drawEngine, layout, cylinderAt, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX, pistonAt, DECK })`);
 
 // A canvas that notes each fill and stroke it is asked for, with the path, the transform and the style it had then. Paint nobody
 // could see, at zero opacity, is left out. What covers what is not checked: that needs real pixels, so a browser.
 function recordingCanvas() {
   const shapes = [], style = { globalAlpha: 1 };
   let shape = [], moved = [];
+  const saved = [];
   const paint = (name, args, colour) => {
     if (style.globalAlpha > 0 && !/,0\)$/.test(colour)) shapes.push(JSON.stringify([name, args, name.endsWith('Rect') ? [] : shape, moved, style]));
   };
   const calls = {
-    beginPath: () => { shape = []; }, save() {}, restore: () => { moved = []; },
+    beginPath: () => { shape = []; }, save: () => { saved.push(moved.slice()); }, restore: () => { moved = saved.pop(); },
     translate: (...args) => { moved.push(['translate', ...args]); }, rotate: (...args) => { moved.push(['rotate', ...args]); },
     setLineDash: dash => { style.dash = dash; },
     createLinearGradient: (...line) => { const stops = []; return { line, stops, addColorStop: (...stop) => stops.push(stop) }; },
@@ -170,4 +171,13 @@ test('velocity stacks left without throttle bodies still show, with no butterfli
   const bare = picture({}, 0).shapes.length, stacks = picture({ stack: 2 }, 0), both = picture({ itb: 1, stack: 2 }, 0);
   assert.ok(stacks.shapes.length > bare && stacks.shapes.length < both.shapes.length);
   assert.ok(stacks.labels.some(l => l.text === 'STACKS LV 2'));
+});
+
+test('the piston clears the head, dome and all, and reaches nearly up to it', () => {
+  for (const levels of [{}, { comp: 3 }, { comp: 3, pin: 1 }]) {
+    const parts = { ...freshLevels(), ...levels };
+    const highest = Math.min(...Array.from({ length: 720 }, (_, phase) => pistonAt(phase, parts).crown - pistonAt(phase, parts).dome));
+    assert.ok(highest > DECK, `${highest} with ${JSON.stringify(levels)}`);
+    assert.ok(highest - DECK < 0.25, 'a gap that looks like real compression');
+  }
 });

@@ -2,6 +2,17 @@
 
 // ---- drawing -----------------------------------------------------------------------------------
 const S = 3.2, R = 0.75, ROD = 2.6;
+const DECK = -4.5;                        // where the head sits on the block
+const CROWN = 0.93, SKIRT = 0.3;          // how far the piston reaches above and below its wrist pin
+
+// the moving bottom end at `phase` degrees of the 720° cycle, measured from the cylinder's own crank axis
+function pistonAt(phase, parts) {
+  const th = phase * Math.PI / 180;
+  const e = parts.pin ? 0.16 : 0;                                   // desaxé: wrist pin off the bore's centre line
+  const wrist = -(R * Math.cos(th) + Math.sqrt(ROD * ROD - (R * Math.sin(th) - e) ** 2));
+  return { e, wrist, pinX: R * Math.sin(th), pinY: -R * Math.cos(th),
+    crown: wrist - CROWN, dome: parts.comp ? 0.03 + 0.04 * parts.comp : 0 };      // higher compression: a domed crown
+}
 const BANK_RISE = 11.6;              // how far above the near bank a V engine's far bank is drawn
 // The banks of an engine: which cylinders each holds, and where it sits. Up to INLINE_MAX there is one row; past it a V,
 // drawn as the same row twice: the even-numbered cylinders (CYL 2, 4, ...) behind, higher up and half a spacing along, as their crank throws are.
@@ -153,7 +164,7 @@ function drawCoolingPipes({ poly, fg, banks, coolHot, coolCold, xR, coldX }) {
 // from the far bank of a V down to the flywheel: behind everything, and dropping short of the chargers and the wastegate
 function drawFarCrankshaft({ poly, fg, banks, end2, xF }) {
   for (const { dx, dy, cyls } of banks.slice(1))
-    poly([[cyls.at(-1).x + S / 2 + dx, dy], [end2 + dx, dy], [end2 + dx, -1.6], [xF, 0]], mix(fg, P.background, 0.2), 0.18);
+    poly([[cyls.at(-1).x + S / 2 + dx, dy], [end2 + dx, dy], [end2 + dx, -1.6], [xF, 0]], mix(P.background, fg, 0.55), 0.26);
 }
 
 // the heat exchanger: more core rows with every level
@@ -372,15 +383,13 @@ const floatGlow = float => 0.25 * Math.min(1, float * FAULT_MAX / FAULT_SHOWS_AT
 // bore, head, valves, cams, spark, piston, rod and crank web of each one
 function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, line, fill2, far, cyls, bw, phaseOf, misses, clock, appear }) {
   const base = 0.22 - 0.01 * Math.min(L.cam, 6);      // a sport cam's base circle is smaller, so its lobe lifts more
-  for (const { i, x } of cyls) {
+  for (const { i, x: bore } of cyls) {
+    const x = 0;                                          // drawn about its own crank axis, wherever that is
+    c.save(); c.translate(bore, 0);
     c.globalAlpha = appear[i];
     const phase = phaseOf(i);
-    const th = phase * Math.PI / 180;
-    const pinX = x + R * Math.sin(th), pinY = -R * Math.cos(th);
-    const e = L.pin ? 0.16 : 0;                                   // desaxé: wrist pin off the bore's centre line
-    const pistonY = -(R * Math.cos(th) + Math.sqrt(ROD * ROD - (R * Math.sin(th) - e) ** 2));
+    const { e, wrist, pinX, pinY, crown: top, dome } = pistonAt(phase, L);
     const adv = sparkAdvance(L), sinceSpark = (phase + adv) % 720;   // spark fires adv° before TDC
-    const top = pistonY - 0.55;
     // bore
     strokeRect(x - bw / 2, -4.5, bw, 3.25, P.background, line, 1.5);
     // combustion: bright on the power stroke
@@ -426,30 +435,36 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, lin
       for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + clock * 20; c.moveTo(x, -4.65); c.lineTo(x + Math.cos(a) * 0.22, -4.65 + Math.sin(a) * 0.22); }
       c.stroke();
     }
-    // piston, rings, wrist pin
-    const pw = bw - 0.1;
-    if (L.comp) {
-      // higher compression: a domed crown
-      c.beginPath(); c.ellipse(x, top, pw * 0.36, 0.06 + 0.05 * L.comp, 0, Math.PI, 0);
-      c.fillStyle = mix(P.background, P.accent, LIGHT ? 0.3 : 0.35); c.fill(); c.strokeStyle = P.accent; c.lineWidth = px(1.5); c.stroke();
-    }
-    strokeRect(x - pw / 2, top, pw, 1.1, mix(P.background, P.accent, LIGHT ? 0.3 : 0.35), P.accent, 2);
+    // crank: the counterweight opposite the pin, and the web that carries the pin
+    const out = Math.atan2(pinY, pinX), web = (r, spread) => [r * Math.cos(out + spread), r * Math.sin(out + spread)];
+    c.beginPath(); c.arc(0, 0, 1.0, out + Math.PI - 1.15, out + Math.PI + 1.15); c.lineTo(...web(0.34, 1.9)); c.lineTo(...web(0.34, -1.9)); c.closePath();
+    c.fillStyle = mix(P.background, fg, 0.22); c.fill(); c.strokeStyle = line; c.lineWidth = px(1.5); c.stroke();
+    c.beginPath(); c.moveTo(...web(0.36, 1.7)); c.lineTo(pinX - 0.3 * Math.sin(out), pinY + 0.3 * Math.cos(out));
+    c.arc(pinX, pinY, 0.3, out + Math.PI / 2, out - Math.PI / 2, true); c.lineTo(...web(0.36, -1.7)); c.arc(0, 0, 0.36, out - 1.7, out + 1.7); c.closePath();
+    c.fillStyle = mix(P.background, fg, 0.3); c.fill(); c.strokeStyle = line; c.stroke();
+    circle(0, 0, 0.24, fill2, fg, 2);
+    // piston: crown, ring grooves and a skirt cut away for the rod
+    const pw = bw - 0.1, alu = mix(P.background, P.accent, LIGHT ? 0.3 : 0.35), foot = wrist + SKIRT;
+    c.beginPath(); c.moveTo(-pw / 2, top);
+    if (dome) c.ellipse(0, top, pw * 0.36, dome, 0, Math.PI, Math.PI * 2);
+    c.lineTo(pw / 2, top); c.lineTo(pw / 2, foot); c.lineTo(pw * 0.3, foot);
+    c.quadraticCurveTo(pw * 0.26, wrist - 0.2, 0, wrist - 0.2); c.quadraticCurveTo(-pw * 0.26, wrist - 0.2, -pw * 0.3, foot);
+    c.lineTo(-pw / 2, foot); c.closePath();
+    c.fillStyle = alu; c.fill(); c.strokeStyle = P.accent; c.lineWidth = px(2); c.stroke();
     c.strokeStyle = rgba(P.accent, 0.8); c.lineWidth = px(1.2); c.beginPath();
-    for (const dy of [0.14, 0.26, 0.38]) { c.moveTo(x - pw / 2, top + dy); c.lineTo(x + pw / 2, top + dy); }
+    for (const dy of [0.13, 0.25, 0.37]) for (const side of [-1, 1]) { c.moveTo(side * pw / 2, top + dy); c.lineTo(side * pw * 0.28, top + dy); }
     c.stroke();
-    // con rod
-    poly([[x + e, pistonY], [pinX, pinY]], mix(fg, P.background, 0.25), 0.3);
-    poly([[x + e, pistonY], [pinX, pinY]], fill2, 0.14);
-    circle(x + e, pistonY, 0.13, P.background, e ? P.yellow : fg, 1.5);
-    // crank web, counterweight, pin
-    circle(x, 0, 1.0, mix(P.background, P.muted, 0.35), line, 1.5);
-    c.beginPath();
-    const cwA = Math.atan2(-pinY, -(pinX - x));   // opposite the pin
-    c.moveTo(x, 0); c.arc(x, 0, 0.95, cwA - 1.0, cwA + 1.0); c.closePath();
-    c.fillStyle = mix(P.background, P.muted, 0.8); c.fill();
-    circle(pinX, pinY, 0.28, fill2, fg, 2);
-    circle(x, 0, 0.2, fg);
-    label(`CYL ${i + 1}`, x, far ? 1.7 : 2.95, burn > 0.3 ? P.orange : P.muted);
+    // con rod: wide at the crank end, narrow at the piston, on a split big-end bearing
+    const along = Math.atan2(pinY - wrist, pinX - e), across = [-Math.sin(along), Math.cos(along)];
+    const at = (px_, py, w) => [px_ + across[0] * w, py + across[1] * w];
+    c.beginPath(); c.moveTo(...at(e, wrist, 0.11)); c.lineTo(...at(pinX, pinY, 0.2)); c.lineTo(...at(pinX, pinY, -0.2)); c.lineTo(...at(e, wrist, -0.11)); c.closePath();
+    const steel = mix(fg, P.background, LIGHT ? 0.55 : 0.5);
+    c.fillStyle = steel; c.fill(); c.strokeStyle = fg; c.lineWidth = px(1.2); c.stroke();
+    poly([[e, wrist], [pinX, pinY]], mix(P.background, fg, 0.2), 0.07);
+    circle(pinX, pinY, 0.32, steel, fg, 1.2); circle(pinX, pinY, 0.19, fill2, fg, 1.5);
+    circle(e, wrist, 0.18, steel, fg, 1.2); circle(e, wrist, 0.09, P.background, e ? P.yellow : fg, 1.5);
+    label(`CYL ${i + 1}`, bore, far ? 1.7 : 2.95, burn > 0.3 ? P.orange : P.muted);
+    c.restore();
   }
   c.globalAlpha = 1;
 }
@@ -499,9 +514,13 @@ function drawInjectors({ c, poly, L, fg, cyls, phaseOf, appear }) {
   c.globalAlpha = 1;
 }
 
-// cam cover and crankcase, and under the near bank the oil pan. The near bank's crankshaft runs on to the flywheel, where
-// drawFarCrankshaft brings a V's other one.
-function drawCrankcase({ c, px, poly, label, L, rpm, fg, line, bank, far, end, n, xF, clock }) {
+// the main shaft through to the flywheel, behind the cranks, rods and pistons that move on it. drawFarCrankshaft brings a V's other one there.
+function drawCrankshaft({ poly, fg, far, end, xF }) {
+  poly([[-S / 2 - 0.25, 0], [far ? end + S / 2 : xF, 0]], mix(P.background, fg, 0.55), 0.26);
+}
+
+// cam cover and crankcase, and under the near bank the oil pan
+function drawCrankcase({ c, px, label, L, rpm, line, bank, far, end, n, xF, clock }) {
   // cam cover and camshaft line
   c.strokeStyle = line; c.lineWidth = px(2); c.beginPath();
   c.roundRect(-S / 2 + 0.06, -7.05, end + S - 0.12, 1.15, 0.4); c.stroke();
@@ -515,8 +534,6 @@ function drawCrankcase({ c, px, poly, label, L, rpm, fg, line, bank, far, end, n
     c.strokeStyle = rgba(P.yellow, 0.7); c.lineWidth = px(1.5); c.stroke();
     if (L.comp) label(`COMPRESSION ${compressionRatio(L)}`, end / 2, 2.15, P.muted, 9);
   }
-  // crankshaft main line through to the flywheel
-  poly([[-S / 2 - 0.25, 0], [far ? end + S / 2 : xF, 0]], mix(fg, P.background, 0.2), 0.18);
   if (far) label(`V${n}`, xF - bank.dx + 0.3, 2.4, P.accent, 13, 'left');
 }
 
@@ -693,7 +710,7 @@ function drawWreck({ c, px, circle, now, n, fg, debris, smoke, sinceBlast }) {
 const ENGINE_LAYERS = [
   drawCoolingPipes, drawFarCrankshaft, drawRadiator, drawFan, drawWaterPump, drawOilCooler, drawSteam, [drawManifold], drawTailpipe, drawCatAndMuffler,
   drawWastegate, drawPuffs, drawTurbo, drawSupercharger, drawIntercooler, drawBlowOffValve,
-  [drawBlock, drawCylinders, drawIridiumPlugs, drawInjectors, drawCoilPacks, drawCrankcase, drawFuelRail, drawThrottleBodies],
+  [drawBlock, drawCrankshaft, drawCylinders, drawIridiumPlugs, drawInjectors, drawCoilPacks, drawCrankcase, drawFuelRail, drawThrottleBodies],
   drawFlywheel, drawColdAirIntake, drawSolidMounts,
   drawGearbox, drawThrottleBody, drawEcu, drawKnockSensor, drawWreck,
 ];
