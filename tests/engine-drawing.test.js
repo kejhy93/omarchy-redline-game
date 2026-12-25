@@ -11,8 +11,8 @@ const STUBS = `const ACTIONS = {};
   const THREE = { MathUtils: { clamp: (x, lo, hi) => Math.max(lo, Math.min(hi, x)) } };
   Math.random = () => 0.5;`;
 const source = ['engine.js', 'upgrades.js', 'faults.js', 'colors.js', 'engine-drawing.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { drawEngine, layout, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX } =
-  vm.runInNewContext(`${STUBS}\n${source}\n;({ drawEngine, layout, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX })`);
+const { drawEngine, layout, cylinderAt, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX } =
+  vm.runInNewContext(`${STUBS}\n${source}\n;({ drawEngine, layout, cylinderAt, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX })`);
 
 // A canvas that notes each fill and stroke it is asked for, with the path, the transform and the style it had then. Paint nobody
 // could see, at zero opacity, is left out. What covers what is not checked: that needs real pixels, so a browser.
@@ -41,7 +41,7 @@ function recordingCanvas() {
 function picture(levels, crankDeg, condition = {}, misses = [], blast = {}) {
   const parts = { ...freshLevels(), ...levels }, engine = createEngine(() => 0.5), { c, shapes } = recordingCanvas();
   engine.start(parts);
-  const motion = { crankDeg, flow: 0, fanAngle: 0, turboAngle: 0, clock: 0, puffs: [], steam: [], appear: Array(8).fill(1), misses, ...blast };
+  const motion = { crankDeg, flow: 0, fanAngle: 0, turboAngle: 0, clock: 0, puffs: [], steam: [], appear: Array(16).fill(1), misses, ...blast };
   const labels = drawEngine(c, { engine, L: parts, now: { ...engine.conditions(parts), ...condition }, lay: layout(parts), px: n => n / 40, motion });
   return { shapes, labels };
 }
@@ -67,6 +67,25 @@ test('every part in the catalogue shows, alone and next to any other part', () =
     checked++;
   }
   assert.ok(checked > 600, `${checked} pairs checked`);
+});
+
+test('every cylinder count draws each cylinder once, in one row to eight and in two banks past it', () => {
+  for (let cyl = 1; cyl <= 16; cyl++) {
+    const parts = { ...freshLevels(), cyl }, lay = layout(parts);
+    const at = Array.from({ length: cyl }, (_, i) => cylinderAt(cyl, i)), rows = new Set(at.map(p => p.y));
+    assert.equal(rows.size, cyl > 8 ? 2 : 1, `${cyl} cylinders`);
+    assert.equal(new Set(at.map(p => `${p.x},${p.y}`)).size, cyl);
+    for (const p of at) assert.ok(p.x > lay.left && p.x < lay.right && p.y - 7 > lay.top, `${cyl} cylinders: ${p.x},${p.y} is out of view`);
+    const names = picture({ cyl }, 100).labels.map(l => l.text).filter(t => t.startsWith('CYL '));
+    assert.deepEqual([...names].sort(), Array.from({ length: cyl }, (_, i) => `CYL ${i + 1}`).sort());
+  }
+});
+
+test('a V engine draws the far bank\'s own parts too', () => {
+  for (const levels of [{ inj: 1 }, { coils: 1 }, { plugs: 1 }, { itb: 1, throttle: 1 }, { hdr: 1 }]) {
+    const added = cyl => picture({ cyl, ...levels }, 0).shapes.length - picture({ cyl }, 0).shapes.length;
+    assert.ok(added(16) >= 2 * added(8) - 2, `${JSON.stringify(levels)}: ${added(16)} shapes on sixteen, ${added(8)} on eight`);
+  }
 });
 
 test('solid mounts and the gearbox show with any throttle, or none', () => {

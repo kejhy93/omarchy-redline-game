@@ -56,6 +56,27 @@ test('a held rev bounces off the limiter at the redline', () => {
   assert.ok(top >= redline && top <= redline + 5, `peaked at ${top}`);
 });
 
+test('every gearbox level adds a gear that a held rev reaches, with finite RPM all the way', () => {
+  for (const gbox of [5, 8, 12]) {
+    const parts = build({ throttle: 1, crank: 20, gbox, itb: 1, rad: 80, fan: 60, pump: 60, oil: 60 }), engine = started(parts);
+    run(engine, parts, 300, { rev: true }, e => assert.ok(Number.isFinite(e.rpm) && e.rpm >= 0, `${e.rpm} rpm in gear ${e.gear}`));
+    assert.deepEqual([engine.gear, engine.payingGear], [gbox + 2, gbox + 2]);
+    run(engine, parts, 200);
+    assert.equal(engine.gear, 0);
+  }
+});
+
+test('each cylinder past eight gives more power on a held rev', () => {
+  const power = cyl => {
+    const parts = build({ cyl, throttle: 1, crank: 20, bore: 20, rad: 80, fan: 60, pump: 60, oil: 60 }), engine = started(parts);
+    run(engine, parts, 60, { rev: true });
+    let sum = 0;
+    run(engine, parts, 20, { rev: true }, e => { sum += e.power; });
+    return sum;
+  };
+  for (let cyl = 8, last = power(8); cyl < 16; cyl++) { const next = power(cyl + 1); assert.ok(next > last * 1.01, `cylinder ${cyl + 1}: ${next / last}`); last = next; }
+});
+
 test('the gearbox climbs to top gear under a rev and returns to neutral at idle', () => {
   const parts = build({ throttle: 1, crank: 8, gbox: 2, itb: 1, ...COOLED }), engine = started(parts);
   const up = run(engine, parts, 40, { rev: true });

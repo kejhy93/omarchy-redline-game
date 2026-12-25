@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
 const source = ['engine.js', 'upgrades.js', 'faults.js', 'run.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { createRun, memoryStore, UPGRADES, costOf } = vm.runInNewContext(`${source}\n;({ createRun, memoryStore, UPGRADES, costOf })`);
+const { createRun, memoryStore, freshLevels, UPGRADES, costOf } = vm.runInNewContext(`${source}\n;({ createRun, memoryStore, freshLevels, UPGRADES, costOf })`);
 
 const part = id => UPGRADES.find(u => u.id === id);
 const plain = value => JSON.parse(JSON.stringify(value));      // objects from the game's scope compare as plain ones
@@ -36,13 +36,26 @@ test('a refused purchase says why and changes nothing', () => {
     [{ money: 4 }, 'bore', { refused: 'money', short: 6 }],
     [{ money: 1e9 }, 'throttle', { refused: 'locked' }],                         // needs a camshaft
     [{ money: 1e9, L: { crank: 1 } }, 'fly', { refused: 'locked' }],             // excluded by the forged crank
-    [{ money: 1e9, L: { cyl: 8 } }, 'cyl', { refused: 'maxed' }],
+    [{ money: 1e9, L: { cyl: 16 } }, 'cyl', { refused: 'maxed' }],
   ];
   for (const [state, id, expected] of cases) {
     const { run } = runWith(state), before = plain([run.parts, run.money]);
     assert.deepEqual(plain(run.buy(part(id))), expected);
     assert.deepEqual(plain([run.parts, run.money]), before);
   }
+});
+
+test('cylinder and gearbox prices: steep from the first level, steeper past the old maximum', () => {
+  const price = (id, level) => costOf(part(id), { ...freshLevels(), [id]: level });
+  assert.deepEqual([1, 2, 3, 7, 8, 9, 15].map(cyl => price('cyl', cyl)), [150, 1800, 21600, 447897600, 5e9, 25e9, 5e9 * 5 ** 7]);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(gbox => price('gbox', gbox)), [4000, 24000, 144000, 864000, 5e8, 5e9, 5e10]);
+});
+
+test('a save with the old maxima loads, and can go on buying', () => {
+  const { run } = runWith({ money: 1e12, L: { cyl: 8, gbox: 4, throttle: 1 } });
+  assert.deepEqual([run.parts.cyl, run.parts.gbox], [8, 4]);
+  for (const id of ['cyl', 'gbox']) assert.deepEqual(plain(run.buy(part(id))), {});
+  assert.deepEqual([run.parts.cyl, run.parts.gbox], [9, 5]);
 });
 
 test('per-piston parts cost more with more cylinders', () => {

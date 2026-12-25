@@ -14,7 +14,7 @@ const ENGINE_WORKLET = `
 class EnginePulses extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     const k = (name, max = 1) => ({ name, defaultValue: 0, minValue: 0, maxValue: max, automationRate: 'k-rate' });
-    return [k('rpm', 20000), { ...k('cyl', 8), defaultValue: 1 }, k('throttle'), k('lumpy'), k('pop'),
+    return [k('rpm', 20000), { ...k('cyl', 16), defaultValue: 1 }, k('throttle'), k('lumpy'), k('pop'),
       k('cut'), k('crank'), k('miss'), k('knock'), k('tick'), k('tickTone'), k('tickCrisp'), k('clatter'),
       { ...k('uneven', 3), defaultValue: 1 }, { ...k('crackle', 4), defaultValue: 1 }, k('bark'), k('rattle'), k('itb')];
   }

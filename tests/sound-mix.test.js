@@ -156,6 +156,11 @@ test('the player has a place for every voice, and no others', () => {
   assert.deepEqual(Object.keys(player.PLAY_MOMENT).sort(), ['blowoff', 'clunk', 'flutter', 'wastegate']);
 });
 
+test('the sound takes as many cylinders as the engine can have', () => {
+  const worklet = read('engine-sound.js'), cap = Number(worklet.match(/k\('cyl', (\d+)\)/)[1]);
+  assert.ok(cap >= UPGRADES.find(u => u.id === 'cyl').max);
+});
+
 test('a worn engine rattles, from half its life on', () => {
   const clatter = wear => voices({}, {}, { wear }).clatter;
   assert.deepEqual([clatter(0), clatter(0.5)], [0, 0]);

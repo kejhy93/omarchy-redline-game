@@ -23,7 +23,8 @@ function buy(index) {
   row.classList.add('bump'); setTimeout(() => row.classList.remove('bump'), 90);
   noise(0.08, 0.15, 3000);
   if (u.id === 'cyl') {
-    toast(`Cylinder ${L.cyl} bolted on · redline ${pct(EFFECTS.cyl.redlineLoss)}, per-piston parts cost more`);
+    const loss = L.cyl > INLINE_MAX ? EFFECTS.cyl.bankRedlineLoss : EFFECTS.cyl.redlineLoss;
+    toast(`${L.cyl === INLINE_MAX + 1 ? 'Two banks now: a V9' : `Cylinder ${L.cyl} bolted on`} · redline ${pct(loss)}, per-piston parts cost more`);
     [330, 415, 494, 660].forEach((f, i) => setTimeout(() => sound(f, 0.3, 'triangle', f, 0.07), i * 70));
   } else if (u.excludes && L[u.id] === 1) {
     toast(`${u.name} fitted · no ${UPGRADES.find(x => x.id === u.excludes).name.toLowerCase()} this run`);

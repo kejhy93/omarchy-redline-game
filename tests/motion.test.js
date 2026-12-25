@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
 const source = ['engine.js', 'upgrades.js', 'faults.js', 'motion.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { createMotion, freshLevels, FIRING_ORDERS, sparkAdvance } = vm.runInNewContext(`const ACTIONS = {};\n${source}\n;({ createMotion, freshLevels, FIRING_ORDERS, sparkAdvance })`);
+const { createMotion, freshLevels, FIRING_ORDERS, INLINE_MAX, sparkAdvance } = vm.runInNewContext(`const ACTIONS = {};\n${source}\n;({ createMotion, freshLevels, FIRING_ORDERS, INLINE_MAX, sparkAdvance })`);
 
 const FRAME = 1 / 60, DASH_PERIOD = 0.52;                         // the coolant dashes and gaps in engine-drawing.js
 const build = levels => ({ ...freshLevels(), ...levels });
@@ -34,7 +34,7 @@ test('coolant runs forwards at any RPM and frame rate, never far enough in a fra
 
 test('a new cylinder grows in while the others stay in place', () => {
   const motion = started(build({ cyl: 2 })), three = build({ cyl: 3 });
-  assert.deepEqual([...motion.appear], [1, 1, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual([...motion.appear], [1, 1, ...Array(14).fill(0)]);
   play(motion, build({ cyl: 2 }), 1);
   assert.equal(motion.appear[2], 0);
   play(motion, three, 1 / 3);
@@ -127,7 +127,7 @@ function firings(levels, seconds, share) {
 }
 
 test('as many firings miss as the share says, in every cylinder, and never two in a row in one', () => {
-  for (const cyl of [1, 3, 5, 8]) for (const spark of [0, 5]) for (const share of [0, 0.02, 0.1, 0.25]) {
+  for (const cyl of [1, 3, 5, 8, 9, 12, 16]) for (const spark of [0, 5]) for (const share of [0, 0.02, 0.1, 0.25]) {
     const about = `${cyl} cylinders, spark ${spark}, ${share}`;
     for (const cycles of firings({ cyl, spark }, 400, () => share)) {
       const missed = [...cycles.values()].map(answers => answers.has(true)), count = missed.filter(Boolean).length;
@@ -156,4 +156,16 @@ test('an explosion throws pieces out of every cylinder, then keeps smoking until
   assert.deepEqual([motion.smoke.length, motion.sinceBlast], [0, null]);
   play(motion, parts, 4, dead);                                   // a save of a blown engine: smoke, but no blast
   assert.ok(motion.smoke.length > 0 && motion.sinceBlast === null);
+});
+
+test('every cylinder count has a firing order with each cylinder in it once, and as many puff in a cycle', () => {
+  assert.equal(FIRING_ORDERS.length, 16);
+  FIRING_ORDERS.forEach((order, i) => assert.deepEqual([...order].sort((a, b) => a - b), Array.from({ length: i + 1 }, (_, k) => k), `${i + 1} cylinders`));
+});
+
+test('the two banks of a V take turns firing, but for one repeat when they are unequal', () => {
+  for (const order of FIRING_ORDERS.slice(INLINE_MAX)) {
+    const repeats = order.filter((cylinder, i) => cylinder % 2 === order[(i + 1) % order.length] % 2);   // the cycle wraps round
+    assert.equal(repeats.length, order.length % 2, `${order.length} cylinders`);
+  }
 });

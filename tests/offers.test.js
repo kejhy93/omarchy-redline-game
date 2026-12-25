@@ -35,19 +35,25 @@ test('an excluded part names the part in its place, even when its own needs are 
 });
 
 test('a maxed part has no price, and the summary counts its levels unless it is a one-off', () => {
-  const { offer } = shop({ cyl: 8, spark: 5, throttle: 1 }, 1e12);
+  const { offer } = shop({ cyl: 16, spark: 5, throttle: 1 }, 1e12);
   const says = id => { const { status, affordable, level, price, summary } = offer(id); return [status, affordable, level, price, summary]; };
   assert.deepEqual(says('spark'), ['maxed', false, 'Lv 5/5', 'max', 'Spark advance 5/5']);
   assert.deepEqual(says('throttle'), ['maxed', false, '', 'fitted', 'Throttle pedal']);
-  assert.deepEqual(says('cyl'), ['maxed', false, '', 'max', '8 cylinders']);
+  assert.deepEqual(says('cyl'), ['maxed', false, '', 'max', '16 cylinders']);
 });
 
 test('the current value shows once a part is fitted, and from the start for the cylinder and the camshaft', () => {
   const stock = shop(), fitted = shop({ bore: 1 });
-  assert.equal(stock.offer('cyl').text, `${stock.offer('cyl').part.desc} · 1 of 8 cylinders`);
+  assert.equal(stock.offer('cyl').text, `${stock.offer('cyl').part.desc} · 1 of 16 cylinders`);
   assert.match(stock.offer('cam').text, / · idles at 800 rpm$/);
   assert.equal(stock.offer('bore').text, stock.offer('bore').part.desc);
   assert.match(fitted.offer('bore').text, / · 15\.00 Nm per piston$/);
+});
+
+test('the gearbox counts its levels with no maximum, and is never maxed', () => {
+  const { status, level, price } = shop({ throttle: 1, gbox: 20 }).offer('gbox');
+  assert.deepEqual([status, level], ['open', 'Lv 20']);
+  assert.match(price, /^\$[\d.e+]+[A-Za-z]*$/);
 });
 
 test('the gearbox shows the gear this engine is in', () => {
@@ -70,7 +76,7 @@ test('cooling parts promise what the engine estimates, once there is heat to she
 });
 
 test('what the shop offers is what buying does', () => {
-  const builds = [{}, { crank: 1 }, { bore: 8, cam: 3, spark: 5, rad: 4 }, { cyl: 8, throttle: 1, gbox: 4, turbo: 1, wg: 3, ic: 3, hdr: 3 }];
+  const builds = [{}, { crank: 1 }, { bore: 8, cam: 3, spark: 5, rad: 4 }, { cyl: 16, throttle: 1, gbox: 4, turbo: 1, wg: 3, ic: 3, hdr: 3 }];
   const seen = new Set();
   for (const levels of builds) for (const money of [0, 1e12]) for (const { id } of UPGRADES) {
     const { run, offer } = shop(levels, money), part = UPGRADES.find(u => u.id === id), { status, affordable } = offer(id);

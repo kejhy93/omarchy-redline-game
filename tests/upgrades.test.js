@@ -17,6 +17,7 @@ const SHOWS = {
   idle: (was, is) => stats(is).idleRaw / stats(was).idleRaw - 1,
   redline: (was, is) => stats(is).redlineRaw - stats(was).redlineRaw,
   redlineLoss: (was, is) => stats(is).crankLoss - stats(was).crankLoss,
+  bankRedlineLoss: () => stats({ ...freshLevels(), cyl: 10 }).crankLoss - stats({ ...freshLevels(), cyl: 9 }).crankLoss,
   redlineTorque: (was, is) => redlineTorque(is) / redlineTorque(was) - 1,
   hotLine: (was, is) => hotLine(is) - hotLine(was),
   boostHeat: (was, is) => stats(is).turboHeat - stats(was).turboHeat,
@@ -70,6 +71,9 @@ test('the redline: crank or flywheel raise it, then each extra cylinder takes it
   assert.equal(redline({ fly: 4 }), 3200);
   assert.equal(redline({ cyl: 2 }), 1690);                                   // 1692: -6%
   assert.equal(redline({ crank: 5, cyl: 3 }), 3340);                         // 3344: -12%
+  assert.equal(redline({ cyl: 8 }), 1040);                                   // 1044: -42%
+  assert.equal(redline({ cyl: 9 }), 1010);                                   // 1008: a further -2%
+  assert.equal(redline({ cyl: 16 }), 760);                                   // 756: -58% in all
 });
 
 test('parts that work together: wastegate, intercooler and velocity stacks', () => {
