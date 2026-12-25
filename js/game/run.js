@@ -28,7 +28,7 @@ function createRun(store) {
   // `parts` holds the level of every part, by id. It is replaced, never changed, so nobody can fit a part but buy().
   // `faults` holds the ids of the faults this run has had, and is replaced the same way.
   // `wear` runs from 0 to 1, where the engine has exploded and stays dead until it is repaired.
-  let parts, faults, money, earned, wear, knowhow, best;
+  let parts, faults, money, earned, wear, knowhow, best, rebuilt;
 
   // the faults in a save, leaving out junk and any the game no longer has
   const knownFaults = ids => Object.freeze(FAULTS.map(f => f.id).filter(id => Array.isArray(ids) && ids.includes(id)));
@@ -42,6 +42,7 @@ function createRun(store) {
     if (state) { parts = Object.freeze({ ...parts, ...state.L }); faults = knownFaults(state.faults); money = state.money ?? 0; earned = state.earned ?? 0; wear = Math.min(1, Math.max(0, Number(state.wear) || 0)); }
     knowhow = store.get('knowhow', 0);
     best = store.get('best', null);
+    rebuilt = store.get('rebuilt', false) === true || knowhow > 0;   // know-how from before the fact was saved
     return { resumed: state !== null, temp: state?.temp };
   }
 
@@ -49,6 +50,7 @@ function createRun(store) {
   function save(temp) {
     store.set('state', { L: parts, faults, money, earned, wear, temp });
     store.set('knowhow', knowhow);
+    store.set('rebuilt', rebuilt);
     noteBest();
   }
 
@@ -110,6 +112,7 @@ function createRun(store) {
     if (!pts) return 0;
     noteBest();
     knowhow += pts;
+    rebuilt = true;
     begin();
     save();
     return pts;
@@ -117,8 +120,8 @@ function createRun(store) {
 
   // Loses everything, know-how and best included, and saves that.
   function wipe() {
-    knowhow = 0; best = null;
-    for (const key of ['state', 'knowhow', 'best']) store.remove(key);   // first, so a failed write can't bring it back
+    knowhow = 0; best = null; rebuilt = false;
+    for (const key of ['state', 'knowhow', 'best', 'rebuilt']) store.remove(key);   // first, so a failed write can't bring it back
     begin();
     save();
   }
@@ -134,6 +137,7 @@ function createRun(store) {
     get exploded() { return wear >= 1; },
     get repairCost() { return repairCost(); },               // dollars, for all of the wear
     get knowhow() { return knowhow; },
+    get rebuilt() { return rebuilt; },                      // has ever rebuilt, however much know-how is left
     get bonus() { return 1 + KNOWHOW_BONUS * knowhow; },     // what know-how multiplies income by
     get best() { return best; },                             // the most ever earned in one run, or null
     get rebuildPoints() { return rebuildPoints(); },         // know-how a rebuild would give now

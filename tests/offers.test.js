@@ -103,3 +103,20 @@ test('the camshaft says it is held back once idle reaches half the redline, and 
     assert.deepEqual([status, text.endsWith(' · held back by the redline')], ['open', true], JSON.stringify(levels));
   }
 });
+
+test('a new game lists the next two locked parts of each group, one step away', () => {
+  const { run, engine } = shop();
+  const locked = shopOffers(run, engine).filter(o => o.listed && o.status === 'locked').map(o => o.part.id);
+  assert.deepEqual([...locked], ['comp', 'pin', 'inj', 'throttle', 'turbo', 'hdr', 'overlap', 'mounts', 'fan', 'oil']);
+});
+
+test('excluded parts, and those that need them, have no row', () => {
+  const { offer } = shop({ cyl: 2, inj: 4, sc: 1 });
+  assert.deepEqual(['turbo', 'wg', 'bov'].map(id => offer(id).listed), [false, false, false]);
+  assert.equal(offer('ic').listed, true);
+});
+
+test('a fitted part keeps its row when an explosion takes what it needed', () => {
+  const { offer } = shop({ rad: 1, fan: 3, inj: 2 });
+  assert.deepEqual([offer('fan').status, offer('fan').listed, offer('inj').listed], ['locked', true, true]);
+});

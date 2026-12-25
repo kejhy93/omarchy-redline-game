@@ -19,6 +19,10 @@ function draw(dt) {
   _setText($('money'), '$' + fmt(run.money));
   _setText($('rate'), `$${fmt(income.rate)} / s${revBonus(engine, L) > 1 ? `  ·  REV ×${REV_BONUS}` : ''}${run.knowhow ? `  ·  ×${run.bonus.toFixed(1)} know-how` : ''}`);
   _setText($('sound-btn'), _muted ? 'OFF' : 'ON');
+  const guided = guideOn(guidePref, run.rebuilt);
+  _setText($('guide-btn'), guided ? 'ON' : 'OFF');
+  document.body.classList.toggle('guided', guided && state !== 'title');
+  _setText($('guide'), guided ? guide.line(run, engine) : '');
   const rev = $('rev');
   rev.classList.toggle('locked', !L.throttle);
   rev.classList.toggle('held', revButton || revToggle.on);
