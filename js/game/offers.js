@@ -1,8 +1,8 @@
 'use strict';
 
 // ---- the shop's offers: what it says about each part right now -----------------------------------
-// Worked out from the run and the engine alone; the shop (shop.js) only shows it. Uses the parts catalogue (upgrades.js)
-// and fmt(). Runs without a browser: see tests/offers.test.js.
+// Worked out from the run and the engine alone; the shop (shop.js) only shows it. Uses the parts catalogue (upgrades.js),
+// payback() (idle.js), fmt() and fmtTime(). Runs without a browser: see tests/offers.test.js.
 
 const NEXT_PER_GROUP = 2;            // the most locked parts each group shows
 
@@ -28,9 +28,10 @@ const isListed = (u, status, parts, next) => status === 'open' || status === 'ma
 //   affordable         it is open, and there is money for it
 //   level, price       'Lv 3/5' (empty for a one-off), and '$120' or why there is no price
 //   text               what it does, and what it needs, would cool, does now or is still losing to its fault
+//   figure             what the next level adds to idle income, or null: see figureFor()
 //   summary            how the list of maxed parts names it
 function shopOffers(run, engine) {
-  const { parts, faults, money } = run, s = stats(parts), next = nextInLine(parts, faults);
+  const { parts, faults, money } = run, s = stats(parts), next = nextInLine(parts, faults), figures = figuresFor(parts, run.bonus);
   return UPGRADES.map(part => {
     const { id, max, name } = part, level = parts[id], status = statusOf(part, parts, faults), cost = costOf(part, parts);
     const counted = max ? `${level}/${max}` : `${level}`;
@@ -41,9 +42,36 @@ function shopOffers(run, engine) {
       level: id === 'cyl' || max === 1 ? '' : `Lv ${counted}`,
       price: status === 'open' ? '$' + fmt(cost) : status !== 'maxed' ? status : max === 1 ? 'fitted' : 'max',
       text: offerText(part, status, s, parts, engine),
+      figure: status === 'open' ? figures.of(part) : null,
       summary: id === 'cyl' ? `${level} cylinders` : max === 1 ? name : `${name} ${counted}`,
     };
   });
+}
+
+// The figure that leads an open part's line, as { text, tone }: '+$1.2K/s · 40s' ('gain'), '+$1.2K/s overheats' ('hot')
+// or '-$3.00/s' ('loss').
+function figureFor(part, parts, bonus) {
+  const change = payback(part, parts, bonus);
+  if (!change) return null;
+  const { gain, overheats, seconds } = change, amount = `$${fmt(Math.abs(gain))}/s`;
+  if (gain < 0) return { text: `-${amount}`, tone: 'loss' };
+  if (overheats) return { text: `+${amount} overheats`, tone: 'hot' };
+  return { text: `+${amount} · ${fmtTime(seconds)}`, tone: 'gain' };
+}
+
+// The figures move only with the fitted parts (replaced, never changed) and know-how, and the shop asks many times a
+// second, so each is worked out once for the two.
+let figured = null;
+function figuresFor(parts, bonus) {
+  if (figured?.parts !== parts || figured.bonus !== bonus) {
+    const kept = new Map();
+    const of = part => {
+      if (!kept.has(part)) kept.set(part, figureFor(part, parts, bonus));
+      return kept.get(part);
+    };
+    figured = { parts, bonus, of };
+  }
+  return figured;
 }
 
 function offerText(part, status, s, parts, engine) {

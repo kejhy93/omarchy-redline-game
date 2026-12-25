@@ -17,6 +17,9 @@ canvas { display: block; }
 .row .n b { font-weight: normal; color: color-mix(in srgb, var(--foreground) 55%, var(--background)); font-size: 12px; margin-left: 4px; }
 .row .c { text-align: right; font-size: 14px; color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
 .row .d { grid-column: 2 / 4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: color-mix(in srgb, var(--foreground) 60%, var(--background)); }
+.row .d em { font-style: normal; color: var(--foreground); }
+.row .d em.hot { color: var(--orange); }
+.row .d em.loss { color: var(--red); }
 .row.afford { border-color: color-mix(in srgb, var(--green) 55%, transparent); }
 .row.afford .c { color: var(--green); }
 .row.locked { opacity: .55; cursor: default; }

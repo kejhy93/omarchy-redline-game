@@ -12,6 +12,9 @@ const REV_BONUS = 2;                 // what revving below the hot line multipli
 // income bonus for being in a gear (0 = neutral): road speed is money
 const gearBonus = (parts, gear) => (EFFECTS.gbox.gearIncome + EFFECTS.scg.gearIncome * parts.scg) * gear;
 
+// dollars a second for this much power, in this gear and with what know-how multiplies income by; the REV bonus comes on top
+const payRate = (power, parts, gear, bonus) => power * DOLLARS_PER_KW * bonus * (1 + gearBonus(parts, gear));
+
 // REV_BONUS while the pedal is down and the coolant is not past the hot line, else 1
 const revBonus = (engine, parts) => engine.revving && engine.temp <= hotLine(parts) ? REV_BONUS : 1;
 
@@ -20,7 +23,7 @@ function createIncome() {
   return {
     // Earns dt seconds of the engine's power for the run. It pays by the engine's payingGear, so feel never moves money.
     earn(dt, engine, run) {
-      rate = engine.power * DOLLARS_PER_KW * run.bonus * (1 + gearBonus(run.parts, engine.payingGear)) * revBonus(engine, run.parts);
+      rate = payRate(engine.power, run.parts, engine.payingGear, run.bonus) * revBonus(engine, run.parts);
       run.earn(rate * dt);
       average += (rate - average) * (1 - Math.exp(-dt / AVERAGE_OVER));
     },

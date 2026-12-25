@@ -58,6 +58,14 @@ Idle can never go above half the redline, so there is always somewhere to rev to
 The dollars the engine's power brings in each second, raised by the gear it is in, by the REV bonus and by know-how.
 _Avoid_: Earned (that is the run's total so far)
 
+**Idle income**:
+The income the engine settles at when left alone: neutral, warmed up, at whatever RPM the ECU leaves it. It follows from the parts alone.
+_Avoid_: Passive income
+
+**Payback time**:
+How long the gain in idle income from a purchase takes to pay back its price. A gain that leaves the engine past the hot line has none.
+_Avoid_: ETA (that is the wait for a rebuild), ROI
+
 **Hot line**:
 The coolant temperature where the ECU starts cutting RPM and the engine starts to wear.
 _Avoid_: Overheat threshold

@@ -4,7 +4,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
-const source = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'run.js', 'offers.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
+const source = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'run.js', 'offers.js', 'income.js', 'idle.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
 const { createRun, memoryStore, createEngine, shopOffers, UPGRADES, GROUPS, costOf, hotkeyCodes } = vm.runInNewContext(`${source}\n;({ createRun, memoryStore, createEngine, shopOffers, UPGRADES, GROUPS, costOf, hotkeyCodes })`);
 
 function shop(levels = {}, money = 0, rev = 0) {

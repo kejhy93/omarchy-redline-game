@@ -51,7 +51,7 @@ function buildShop() {
       const row = shopRows[u.id] = document.createElement('button');
       row.className = 'row' + (u.max === 1 ? ' once' : '');
       row.style.setProperty('--g', `var(--${g.color})`);
-      row.innerHTML = '<span class="k"></span><span class="n"></span><span class="c"></span><span class="d"></span>';
+      row.innerHTML = '<span class="k"></span><span class="n"></span><span class="c"></span><span class="d"><em></em><span></span></span>';
       row.firstChild.textContent = u.key ?? '';
       row.children[1].append(u.name, document.createElement('b'));      // the level goes in the <b>
       row.onclick = () => buy(i);
@@ -84,11 +84,16 @@ const SHOP_FADE_MS = 1050; // keep in sync with the .row.fading animation (delay
 function refreshShop() {
   const { earned, knowhow, rebuildPoints: pts, rebuildSpan: [from, to] } = run;
   const now = performance.now(), offers = shopOffers(run, engine), done = [], shown = new Set();
-  for (const { part: u, status, listed, affordable, level, price, text, summary } of offers) {
+  for (const { part: u, status, listed, affordable, level, price, text, figure, summary } of offers) {
     const row = shopRows[u.id], [, n, c, d] = row.children, maxed = status === 'maxed';
     _setText(n.lastChild, level);
     _setText(c, price);
-    _setText(d, text);
+    // the figure leads the line, which is cut off where the row ends; hovering shows all of it
+    const [lead, rest] = d.children, led = figure ? `${figure.text} · ` : '';
+    _setText(lead, led);
+    _setText(rest, text);
+    lead.className = figure?.tone ?? '';
+    if (row.title !== led + text) row.title = led + text;
     row.classList.toggle('locked', status === 'locked' || status === 'excluded');
     row.classList.toggle('maxed', maxed);
     const fading = maxed && now - (fadeFrom[u.id] ?? -Infinity) < SHOP_FADE_MS;

@@ -57,6 +57,7 @@ const pct = share => `${share < 0 ? '-' : '+'}${Math.round(Math.abs(share) * 100
 // `fixes` names the fault a part eases. The part stays out of the shop until that fault has shown up in the run. It needs a
 // `max` low enough to leave some of the fault, and no `key`: a part without one is bought by clicking.
 // `excludes` names a part that can't be fitted alongside this one in the same run.
+// `forRevs` marks a part bought to rev, which costs some idle income on purpose: the shop doesn't show that as a loss.
 const UPGRADES = [
   // ---- block
   { id: 'cyl', group: 'block', key: '1', name: 'Cylinder', effects: { redlineLoss: -0.06, bankRedlineLoss: -0.02 }, desc: e => `Another piston: ${pct(e.redlineLoss)} redline, ${pct(e.bankRedlineLoss)} past ${INLINE_MAX}`, base: 150, growth: 12, late: { from: INLINE_MAX, base: 5e9, growth: 5 }, max: 16,
@@ -65,7 +66,7 @@ const UPGRADES = [
     now: s => `${fmt(s.tqCyl)} Nm per piston` },
   { id: 'crank', group: 'block', key: '3', name: 'Forged crank', effects: { redline: 400 }, desc: e => `+${e.redline} RPM redline, heavier flywheel`, base: 100, growth: 1.25, excludes: 'fly',
     now: (s, parts) => `redline ${s.redline} rpm` + (parts.cyl > 1 ? ` (${s.redlineRaw} before the long crank)` : '') },
-  { id: 'fly', group: 'block', key: 'W', name: 'Light flywheel', effects: { redline: 350 }, desc: e => `+${e.redline} RPM redline, revs much quicker, rougher idle`, base: 110, growth: 1.25, excludes: 'crank',
+  { id: 'fly', group: 'block', key: 'W', name: 'Light flywheel', effects: { redline: 350 }, desc: e => `+${e.redline} RPM redline, revs much quicker, rougher idle`, base: 110, growth: 1.25, excludes: 'crank', forRevs: true,
     now: s => `redline ${s.redline} rpm` },
   { id: 'comp', group: 'block', key: 'E', name: 'Higher compression', effects: { torque: 0.08, heat: 0.06 }, desc: e => `${pct(e.torque)} torque, ${pct(e.heat)} heat, knocks earlier`, base: 2500, growth: 3, max: 3,
     unlock: parts => parts.bore >= 8, needs: 'Wider bore Lv 8', now: (s, parts) => compressionRatio(parts) },
@@ -80,7 +81,7 @@ const UPGRADES = [
     unlock: parts => parts.inj >= 3, needs: 'Fuel injectors Lv 3' },
   { id: 'itb', group: 'fuel', key: 'Y', name: 'Individual throttle bodies', effects: { torque: 0.15 }, desc: e => `${pct(e.torque)} torque, snappy throttle`, base: 5000, growth: 1, max: 1,
     unlock: parts => parts.throttle >= 1 && parts.cyl >= 2, needs: 'Throttle pedal and 2 cylinders' },
-  { id: 'stack', group: 'fuel', key: 'U', name: 'Velocity stacks', effects: { redlineTorque: 0.06 }, desc: e => `${pct(e.redlineTorque)} torque at the redline, none at idle`, base: 8000, growth: 2.5, max: 3,
+  { id: 'stack', group: 'fuel', key: 'U', name: 'Velocity stacks', effects: { redlineTorque: 0.06 }, desc: e => `${pct(e.redlineTorque)} torque at the redline, less lower down`, base: 8000, growth: 2.5, max: 3,
     unlock: parts => parts.itb >= 1, needs: 'Individual throttle bodies' },
   { id: 'race', group: 'fuel', key: 'I', name: 'Race fuel', effects: { hotLine: 3 }, desc: e => `Runs ${e.hotLine} °C hotter before the ECU cuts, knocks later`, base: 1500, growth: 4, max: 3,
     unlock: parts => parts.spark >= 2, needs: 'Spark advance Lv 2', now: (s, parts) => `${FUEL_TYPES[parts.race]}, cuts at ${hotLine(parts)} °C` },
