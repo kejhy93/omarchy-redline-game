@@ -31,16 +31,12 @@ function settleIdle(parts, bonus = 1) {
   return { temp, rpm, power, income: payRate(power, parts, 0, bonus), overheats: temp > s.hot };
 }
 
-// Buying up to `levels` more of a part: the parts fitted after it, what it costs and how many levels that is (fewer at the
-// part's last level).
-function levelsUp(part, parts, levels = 1) {
-  let fitted = parts, cost = 0, bought = 0;
-  while (bought < levels && !isMaxed(part, fitted)) {
-    cost += costOf(part, fitted);
-    fitted = { ...fitted, [part.id]: fitted[part.id] + 1 };
-    bought++;
-  }
-  return { parts: fitted, cost, levels: bought };
+// The temperature idle would settle at after `levels` more of a part, if they take it from under the hot line to over it;
+// else null.
+function crossingTemp(part, parts, levels = 1) {
+  if (settleIdle(parts).overheats) return null;
+  const after = settleIdle(levelsUp(part, parts, levels).parts);
+  return after.overheats ? after.temp : null;
 }
 
 // What `levels` more of a part would do to idle income, or null when there is nothing to tell: no change, or the idle income

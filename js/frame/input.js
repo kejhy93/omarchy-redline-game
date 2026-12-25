@@ -6,7 +6,7 @@ const ACTIONS = {
   // arrows only: W A S D are part hotkeys (the game has no movement), so a held key never repeats into a buy
   left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
   action: ['Space', 'Enter'], revToggle: ['Quote'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
-  rebuild: ['KeyR'], repair: ['Semicolon'], settings: ['KeyO'],
+  rebuild: ['KeyR'], repair: ['Semicolon'], settings: ['KeyO'], bulk: ['Backquote'],
   // buy_<part> actions are added from each part's hotkey in js/game/shop.js
 };
 const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();

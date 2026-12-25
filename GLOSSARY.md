@@ -19,8 +19,16 @@ One row of cylinders. Up to eight make a single bank; more are a V of two, the e
 What one level of a part changes, as a number the player is told: +6% torque, -4% heat.
 
 **Offer**:
-What the shop says about one part right now: whether it can be bought, its price, and what the next level would do.
+What the shop says about one part right now: whether it can be bought, its price, and what buying now would do.
 _Avoid_: Row (that is how the shop shows it)
+
+**Buy step**:
+How many levels one press asks for: ×1, ×10, ×100 or Max. The choice is made on a switch that comes with the first rebuild.
+_Avoid_: Multiplier, mode
+
+**Batch**:
+The levels one press buys at once: as many of the buy step as the money and the part's maximum allow.
+_Avoid_: Bundle, stack (velocity stacks are a part)
 
 **Next in line**:
 The locked parts the shop shows: in each group the first two that buying what is open now would unlock. The rest, and excluded parts, have no row.
@@ -63,7 +71,7 @@ The income the engine settles at when left alone: neutral, warmed up, at whateve
 _Avoid_: Passive income
 
 **Payback time**:
-How long the gain in idle income from a purchase takes to pay back its price. A gain that leaves the engine past the hot line has none.
+How long the gain in idle income from a purchase, one level or a batch, takes to pay back its price. A gain that leaves the engine past the hot line has none.
 _Avoid_: ETA (that is the wait for a rebuild), ROI
 
 **Hot line**:
