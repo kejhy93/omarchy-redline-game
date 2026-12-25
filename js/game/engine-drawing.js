@@ -3,6 +3,9 @@
 // ---- drawing -----------------------------------------------------------------------------------
 const S = 3.2, R = 0.75, ROD = 2.6;
 const DECK = -4.5;                        // where the head sits on the block
+const PLENUM = -7.35;                     // the height of the intake plenum, over the cam cover
+// where each cylinder's intake runner and exhaust primary stand, from its centre line: between its cams and the next one's
+const RUNNER = -1.35, PRIMARY = 1.42;
 const CROWN = 0.93, SKIRT = 0.3;          // how far the piston reaches above and below its wrist pin
 
 // the moving bottom end at `phase` degrees of the 720° cycle, measured from the cylinder's own crank axis
@@ -13,7 +16,7 @@ function pistonAt(phase, parts) {
   return { e, wrist, pinX: R * Math.sin(th), pinY: -R * Math.cos(th),
     crown: wrist - CROWN, dome: parts.comp ? 0.03 + 0.04 * parts.comp : 0 };      // higher compression: a domed crown
 }
-const BANK_RISE = 11.6;              // how far above the near bank a V engine's far bank is drawn
+const BANK_RISE = 11.9;              // how far above the near bank a V engine's far bank is drawn
 // The banks of an engine: which cylinders each holds, and where it sits. Up to INLINE_MAX there is one row; past it a V,
 // drawn as the same row twice: the even-numbered cylinders (CYL 2, 4, ...) behind, higher up and half a spacing along, as their crank throws are.
 function banksOf(n) {
@@ -33,7 +36,7 @@ const layout = L => {
   const fanR = L.fan ? Math.min(2.1, 1.5 + 0.03 * L.fan) : 0;
   const xR = -S / 2 - 2.9, xF = (row - 1) * S + S / 2 + 2.0 + (vee ? S / 2 : 0);   // the far bank sticks out half a spacing
   const coldX = Math.min(xR - 3.2, xR - 1.45 - fanR * 2);   // a far bank's cold pipe runs left of the fan and the labels
-  return { n, xR, xF, fanR, coldX, left: vee ? coldX - 0.3 : xR - 1 - (fanR ? fanR * 2 + 0.3 : 0.4), right: xF + (L.gbox ? 4.3 : 3.4), top: -8.6 - (vee ? BANK_RISE : 0), bottom: 3.3 };
+  return { n, xR, xF, fanR, coldX, left: vee ? coldX - 0.3 : xR - 1 - (fanR ? fanR * 2 + 0.3 : 0.4), right: xF + (L.gbox ? 4.3 : 3.4), top: -9.2 - (vee ? BANK_RISE : 0), bottom: 3.3 };
 };
 
 // `now`: engine.conditions()
@@ -121,13 +124,14 @@ function drawEngine(c, { engine, L, now, lay, px, motion }) {
   const label = (text, x, y, color = P.muted, size = 11, align = 'center') => labels.push({ text, x: x + shift.dx, y: y + shift.dy, color, size, align });
   const rTop = -6.2, rBot = 1.0;                                      // the radiator
   const exCol = mix(fg, P.orange, 0.35 + heat * 0.5), pipeCol = mix(P.background, exCol, 0.6);
-  const collY = -7.5, tailY = L.turbo ? -6.8 : collY;                 // the exhaust collector and the tailpipe
+  const collY = -8.6, tailY = L.turbo ? -7.6 : collY;                 // the exhaust collector and the tailpipe
   const end2 = end + S / 2;                                           // the block's flywheel end
   const fr = L.fly ? 1.4 - Math.min(0.3, 0.03 * L.fly) : 1.45 + Math.min(0.5, 0.05 * L.crank);   // the flywheel
   const order = FIRING_ORDERS[n - 1];
   const phaseOf = i => (((crankDeg - order.indexOf(i) * 720 / n) % 720) + 720) % 720;            // cylinder i in its 720° cycle
+  const plenumEnd = end + S / 2 - 0.1;                                // charge air comes into the plenum here
   const picture = { ...motion, c, px, strokeRect, circle, poly, label, L, now, throttle, derate, gearNo, rpm, heat, fg, line, fill, fill2,
-    coolHot, coolCold, n, banks, end, end2, xR, xF, fanR, coldX, bw, rTop, rBot, exCol, pipeCol, collY, tailY, fr, phaseOf };
+    coolHot, coolCold, n, banks, end, end2, xR, xF, fanR, coldX, bw, rTop, rBot, exCol, pipeCol, collY, tailY, plenumEnd, fr, phaseOf };
   // A bank layer draws one row of cylinders from x = 0, so it is drawn once for every bank, each moved to its place. What it
   // says about the whole engine goes through `note`, which only the near bank writes.
   const drawBank = (layer, bank, b) => {
@@ -234,25 +238,47 @@ function drawSteam({ circle, fg, xR, rTop, steam }) {
   for (const p of steam) circle(xR + p.x, rTop + p.y, 0.08 + p.life * 0.22, rgba(fg, 0.22 * (1 - p.life / p.max) ** 2));
 }
 
-// manifold over the heads into the collector, which runs on to the turbo or the tailpipe: a far bank's comes down to it
-function drawManifold({ c, poly, note, L, bank, far, cyls, end, xF, bw, collY, tailY, exCol, pipeCol, appear }) {
+// out of each exhaust port, up in front of the cam cover into the collector, which runs on to the turbo or the tailpipe: a
+// far bank's comes down to it
+function drawManifold({ c, poly, note, L, bank, far, cyls, end, xF, collY, tailY, exCol, pipeCol, appear }) {
   // headers: thinner tubular primaries, red, with a bright weld seam; the type shows in the label
   const hdrCol = mix(P.background, mix(exCol, P.red, 0.6), 0.75);
   for (const { i, x } of cyls) {
     c.globalAlpha = appear[i];
-    const prim = [[x + bw * 0.3, -5.5], [x + 1.3, -5.9], [x + 1.3, collY]];
+    const prim = [[x + PRIMARY - 0.04, -5.3], [x + PRIMARY, -5.65], [x + PRIMARY, collY]];
     if (L.hdr) { poly(prim, hdrCol, 0.26); poly(prim, rgba(P.red, 0.7), 0.06); }
     else poly(prim, pipeCol, 0.34);
   }
   c.globalAlpha = 1;
   if (L.hdr) note(HEADER_TYPES[L.hdr].toUpperCase(), end / 2 + 1.8, collY - 0.45, P.red, 10);
   const out = (L.turbo ? xF : xF + 0.2) - bank.dx;
-  poly([[1.3, collY], [out, collY], ...(far || L.turbo ? [[out, tailY - bank.dy]] : [])], pipeCol, 0.4);
+  poly([[PRIMARY, collY], [out, collY], ...(far || L.turbo ? [[out, tailY - bank.dy]] : [])], pipeCol, 0.4);
 }
 
 function drawTailpipe({ poly, L, xF, tailY, exCol, pipeCol }) {
   const tailStart = L.turbo ? xF + 0.95 : xF + 0.2;
   poly([[tailStart, tailY], [xF + 2.6, tailY]], L.pipes ? mix(P.background, mix(exCol, P.red, 0.4), 0.8) : pipeCol, 0.4);
+}
+
+// a plenum over the cam cover, with a runner down into each intake port. Individual throttle bodies sit on the runners.
+function drawIntakeManifold({ c, px, poly, fg, line, fill2, cyls, end, appear }) {
+  const alloy = mix(P.background, fg, 0.3);
+  for (const { i, x } of cyls) {
+    c.globalAlpha = appear[i];
+    const runner = [[x + RUNNER + 0.05, -5.3], [x + RUNNER, -5.65], [x + RUNNER, PLENUM]];
+    poly(runner, line, 0.34); poly(runner, alloy, 0.26);
+  }
+  c.globalAlpha = 1;
+  c.beginPath(); c.roundRect(-S / 2, PLENUM - 0.2, end + S - 0.1, 0.4, 0.2);
+  c.fillStyle = fill2; c.fill(); c.strokeStyle = line; c.lineWidth = px(1.5); c.stroke();
+}
+
+// a V's two plenums breathe through one trunk, which rises from the throttle's end of the near one
+function drawInductionTrunk({ poly, banks, fg, line }) {
+  for (const { dx, dy } of banks.slice(1)) {
+    const trunk = [[-S / 2 + 0.1, PLENUM], [-S / 2 - 0.05, PLENUM - 0.4], [-S / 2 - 0.05, PLENUM + dy], [dx - S / 2 + 0.2, PLENUM + dy]];
+    poly(trunk, line, 0.4); poly(trunk, mix(P.background, fg, 0.3), 0.32);
+  }
 }
 
 // the catalytic converter, then the muffler, on the tailpipe
@@ -285,10 +311,10 @@ function drawCatAndMuffler({ c, px, strokeRect, label, L, fg, line, fill2, xF, t
 function drawWastegate({ circle, poly, label, L, now, fg, line, fill2, xF, collY, pipeCol }) {
   if (!(L.wg && L.turbo)) return;
   const wx = xF - 1.4, open = now.wastegate;
-  poly([[wx, collY], [wx, collY - 0.75]], pipeCol, 0.16);
+  poly([[wx, collY], [wx, collY + 0.6]], pipeCol, 0.16);
   circle(wx, collY, 0.2, fill2, open > 0 ? P.magenta : line, 1.5);
-  if (open > 0) for (let k = 0; k < 3; k++) circle(wx + (Math.random() - 0.5) * 0.15, collY - 0.85 - k * 0.18, 0.05 + 0.05 * k, rgba(fg, 0.3 * open));
-  label(`WG ${L.wg}`, wx, collY + 0.42, P.magenta, 9);
+  if (open > 0) for (let k = 0; k < 3; k++) circle(wx + (Math.random() - 0.5) * 0.15, collY + 0.72 + k * 0.18, 0.05 + 0.05 * k, rgba(fg, 0.3 * open));
+  label(`WG ${L.wg}`, wx, collY - 0.45, P.magenta, 9);
 }
 
 // out of the tailpipe
@@ -297,8 +323,9 @@ function drawPuffs({ circle, fg, xF, tailY, puffs }) {
 }
 
 // a snail: volute spiral and a fast impeller
-function drawTurbo({ c, px, label, L, fg, xF, tailY, turboAngle }) {
+function drawTurbo({ c, px, poly, label, L, fg, xF, tailY, plenumEnd, turboAngle }) {
   if (!L.turbo) return;
+  if (!L.ic) poly([[xF - 0.3, PLENUM], [plenumEnd, PLENUM]], mix(P.background, P.magenta, 0.55), 0.22);   // straight into the intake
   c.beginPath();
   for (let a = 0; a <= Math.PI * 2.1; a += 0.1) { const r = 0.6 + a * 0.07; c.lineTo(xF + Math.cos(a) * r, tailY + Math.sin(a) * r); }
   c.fillStyle = rgba(P.magenta, 0.12); c.fill();
@@ -306,17 +333,17 @@ function drawTurbo({ c, px, label, L, fg, xF, tailY, turboAngle }) {
   c.strokeStyle = mix(P.magenta, fg, 0.3); c.lineWidth = px(1.5); c.beginPath();
   for (let i = 0; i < 7; i++) { const a = turboAngle + i * Math.PI * 2 / 7; c.moveTo(xF, tailY); c.quadraticCurveTo(xF + Math.cos(a + 0.6) * 0.3, tailY + Math.sin(a + 0.6) * 0.3, xF + Math.cos(a) * 0.5, tailY + Math.sin(a) * 0.5); }
   c.stroke();
-  label(`TURBO LV ${L.turbo}`, xF, tailY - 1.25, P.magenta);
+  label(`TURBO LV ${L.turbo}`, xF + 0.2, PLENUM - 1.7, P.magenta);
 }
 
 // a belt-driven blower over the flywheel, two lobed rotors turning with the crank
-function drawSupercharger({ c, px, circle, poly, label, L, fg, xF, end2, crankDeg }) {
+function drawSupercharger({ c, px, circle, poly, label, L, fg, xF, plenumEnd, crankDeg }) {
   if (!L.sc) return;
   const sx = xF - 0.1, sy = -3.8, type = SC_TYPES.indexOf(scType(L.sc));
   poly([[sx - 0.35, sy + 0.45], [xF - 0.42, 0]], rgba(fg, 0.6), 0.06);
   poly([[sx + 0.35, sy + 0.45], [xF + 0.42, 0]], rgba(fg, 0.6), 0.06);
   circle(xF, 0, 0.45, null, rgba(fg, 0.6), 1.2);
-  if (!L.ic) poly([[sx, sy - 0.45], [sx, -4.7], [end2 + 0.1, -4.7]], mix(P.background, P.magenta, 0.55), 0.22);
+  if (!L.ic) poly([[sx, sy - 0.45], [sx, PLENUM], [plenumEnd, PLENUM]], mix(P.background, P.magenta, 0.55), 0.22);
   if (type === 2) {
     // centrifugal: a small snail like the turbo's
     c.beginPath();
@@ -339,14 +366,14 @@ function drawSupercharger({ c, px, circle, poly, label, L, fg, xF, end2, crankDe
   label(`${scType(L.sc).toUpperCase()} SC LV ${L.sc}`, sx, sy + 0.8, P.magenta, 10);
 }
 
-// the hot charge air drops through it into the intake over the last head
-function drawIntercooler({ c, px, strokeRect, poly, label, L, fg, xF, tailY, end2 }) {
+// the hot charge air drops through it, then rises into the end of the intake plenum
+function drawIntercooler({ c, px, strokeRect, poly, label, L, fg, xF, tailY, end2, plenumEnd }) {
   if (!L.ic) return;
   const ix = xF + 0.9, iy = -5.7, iw = 1.7, ih = 1.3;
   const charge = mix(P.magenta, P.cyan, 0.6);
   if (L.sc || L.turbo) {             // an explosion can take the charger and leave the intercooler
     poly(L.sc ? [[xF + 0.55, -3.8], [xF + 0.7, -3.8], [xF + 0.7, iy + 0.3], [ix, iy + 0.3]] : [[xF + 0.55, tailY + 0.5], [xF + 0.55, iy + 0.3], [ix, iy + 0.3]], mix(P.background, P.magenta, 0.55), 0.22);
-    poly([[ix, iy + ih - 0.3], [end2 + 0.1, iy + ih - 0.3]], mix(P.background, charge, 0.55), 0.22);
+    poly([[ix, iy + ih - 0.3], [end2 + 0.5, iy + ih - 0.3], [end2 + 0.5, PLENUM], [plenumEnd, PLENUM]], mix(P.background, charge, 0.55), 0.22);
   }
   const g = c.createLinearGradient(ix, 0, ix + iw, 0);
   g.addColorStop(0, rgba(P.magenta, 0.25)); g.addColorStop(1, rgba(P.cyan, 0.25));
@@ -535,7 +562,7 @@ function drawIridiumPlugs({ c, px, strokeRect, poly, note, L, fg, cyls, end, app
     poly([[x, -4.9], [x, -4.66]], metal, 0.05);
   }
   c.globalAlpha = 1;
-  note(`IRIDIUM ${L.plugs}`, end + S / 2 + 0.15, -5.35, metal, 9, 'left');
+  note(`IRIDIUM ${L.plugs}`, end + S / 2 + 0.15, -4.15, metal, 9, 'left');
 }
 
 // a coil on top of every plug, between the cams: a turn more of winding with every level
@@ -614,11 +641,11 @@ function drawFuelRail({ poly, note, L, fg, end }) {
   note(FUEL_TYPES[L.race].toUpperCase(), -S / 2 - 0.15, -5.95, fuelCol, 9, 'right');
 }
 
-// a cone filter out past the block, piped to the throttle
+// a cone filter out past the block, piped to the throttle and on into the plenum
 function drawColdAirIntake({ c, px, poly, label, L, fg }) {
   if (!L.cai) return;
-  const ax2 = -S / 2 - 0.9, ay2 = -7.6;
-  poly([[ax2 + 0.1, ay2], [L.itb ? -1.0 : -S / 2 + 0.3, ay2]], mix(P.background, P.cyan, 0.5), 0.26);
+  const ax2 = -S / 2 - 1.55, ay2 = PLENUM;
+  poly([[ax2 + 0.1, ay2], [-S / 2 + 0.1, ay2]], mix(P.background, P.cyan, 0.5), 0.26);
   c.beginPath(); c.moveTo(ax2 + 0.15, ay2 - 0.22); c.lineTo(ax2 - 0.75, ay2 - 0.4); c.lineTo(ax2 - 0.75, ay2 + 0.4); c.lineTo(ax2 + 0.15, ay2 + 0.22); c.closePath();
   c.fillStyle = rgba(P.cyan, 0.15); c.fill(); c.strokeStyle = mix(fg, P.cyan, 0.5); c.lineWidth = px(1.5); c.stroke();
   c.strokeStyle = rgba(fg, 0.45); c.lineWidth = px(1); c.beginPath();
@@ -631,10 +658,10 @@ function drawColdAirIntake({ c, px, poly, label, L, fg }) {
 // trumpets without the bodies, and they still add torque, so they show alone: on the cam cover, clear of a single throttle body.
 function drawThrottleBodies({ c, px, note, L, throttle, fg, cyls, appear }) {
   if (!L.itb && !L.stack) return;
-  const stackLen = L.stack ? 0.2 + 0.15 * L.stack : 0, iy2 = L.itb ? -7.6 : -6.83;
+  const stackLen = L.stack ? 0.2 + 0.15 * L.stack : 0, iy2 = L.itb ? PLENUM : -6.83;
   for (const { i, x } of cyls) {
     c.globalAlpha = appear[i];
-    const tx = x - (L.itb ? 0.75 : 0.3);
+    const tx = x + (L.itb ? RUNNER : -0.3);
     if (stackLen) {
       c.beginPath(); c.moveTo(tx - 0.2, iy2 - 0.22); c.quadraticCurveTo(tx - 0.2, iy2 - 0.22 - stackLen, tx - 0.36, iy2 - 0.28 - stackLen);
       c.moveTo(tx + 0.2, iy2 - 0.22); c.quadraticCurveTo(tx + 0.2, iy2 - 0.22 - stackLen, tx + 0.36, iy2 - 0.28 - stackLen);
@@ -642,12 +669,12 @@ function drawThrottleBodies({ c, px, note, L, throttle, fg, cyls, appear }) {
     }
     if (!L.itb) continue;
     c.strokeStyle = mix(fg, P.green, throttle); c.lineWidth = px(2);
-    c.beginPath(); c.arc(tx, iy2, 0.22, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.arc(tx, iy2, 0.22, 0, Math.PI * 2); c.fillStyle = P.background; c.fill(); c.stroke();
     c.beginPath(); const ta = Math.PI / 2 - throttle * Math.PI / 2.2; c.moveTo(tx - Math.cos(ta) * 0.22, iy2 - Math.sin(ta) * 0.22); c.lineTo(tx + Math.cos(ta) * 0.22, iy2 + Math.sin(ta) * 0.22); c.stroke();
   }
   c.globalAlpha = 1;
   if (!L.itb) return note(`STACKS LV ${L.stack}`, -S / 2 - 0.15, -6.35, P.muted, 10, 'right');
-  note(L.stack ? `ITB + STACKS LV ${L.stack}` : 'ITB', -0.75, iy2 - 0.5 - stackLen, throttle > 0.1 ? P.green : P.muted, 10);
+  note(L.stack ? `ITB + STACKS LV ${L.stack}` : 'ITB', RUNNER, iy2 - 0.5 - stackLen, throttle > 0.1 ? P.green : P.muted, 10);
 }
 
 // blue blocks under the oil pan, buzzing with the engine
@@ -685,17 +712,17 @@ function drawGearbox({ c, px, circle, label, L, gearNo, fg, line, fill2, xF, fr,
 // the single one: lights up when revving
 function drawThrottleBody({ c, px, label, L, throttle, fg }) {
   if (!L.throttle || L.itb) return;
-  const tx = -S / 2 + 0.6, ty = -7.6;
+  const tx = -S / 2 - 0.3, ty = PLENUM;
   c.strokeStyle = mix(fg, P.green, throttle); c.lineWidth = px(2);
-  c.beginPath(); c.arc(tx, ty, 0.3, 0, Math.PI * 2); c.stroke();
+  c.beginPath(); c.arc(tx, ty, 0.3, 0, Math.PI * 2); c.fillStyle = P.background; c.fill(); c.stroke();
   c.beginPath(); const ta = Math.PI / 2 - throttle * Math.PI / 2.2; c.moveTo(tx - Math.cos(ta) * 0.3, ty - Math.sin(ta) * 0.3); c.lineTo(tx + Math.cos(ta) * 0.3, ty + Math.sin(ta) * 0.3); c.stroke();
   label('THROTTLE', tx, ty - 0.6, throttle > 0.1 ? P.green : P.muted);
 }
 
-// a box on the cam cover: one lit lamp per map level, glowing red while it pulls power
-function drawEcu({ c, px, strokeRect, circle, label, L, derate, fg, fill2 }) {
+// a box up over the radiator: one lit lamp per map level, glowing red while it pulls power
+function drawEcu({ c, px, strokeRect, circle, label, L, derate, fg, fill2, xR }) {
   if (!L.ecu) return;
-  const ex = 0.0, ey = -8.15, ew = 1.0, eh = 0.75, cutting = derate < 0.999;
+  const ex = xR - 0.9, ey = -8.3, ew = 1.0, eh = 0.75, cutting = derate < 0.999;
   c.strokeStyle = rgba(fg, 0.6); c.lineWidth = px(1); c.beginPath();
   for (let i = 0; i < 5; i++) { const x = ex + 0.15 + i * 0.175; c.moveTo(x, ey + eh); c.lineTo(x, ey + eh + 0.12); }
   c.stroke();
@@ -758,9 +785,10 @@ function drawWreck({ c, px, circle, now, n, fg, debris, smoke, sinceBlast }) {
 // Everything on the engine, back to front; the layers in an inner list make up a bank, and are drawn once for each. Each one draws itself and decides alone whether it shows, so fitting one part can
 // never hide another: tests/engine-drawing.test.js checks that for the whole catalogue.
 const ENGINE_LAYERS = [
-  drawCoolingPipes, drawFarCrankshaft, drawRadiator, drawFan, drawWaterPump, drawOilCooler, drawSteam, [drawManifold], drawTailpipe, drawCatAndMuffler,
-  drawWastegate, drawPuffs, drawTurbo, drawSupercharger, drawIntercooler, drawBlowOffValve,
-  [drawBlock, drawHead, drawFuelRail, drawCrankshaft, drawCylinders, drawIridiumPlugs, drawInjectors, drawCoilPacks, drawCrankcase, drawThrottleBodies],
+  drawCoolingPipes, drawFarCrankshaft, drawRadiator, drawFan, drawWaterPump, drawOilCooler, drawSteam, drawSupercharger, drawIntercooler, drawInductionTrunk,
+  [drawBlock, drawHead, drawFuelRail, drawCrankshaft, drawCylinders, drawIridiumPlugs, drawInjectors, drawCoilPacks, drawManifold,
+    drawIntakeManifold, drawCrankcase, drawThrottleBodies],
+  drawTailpipe, drawCatAndMuffler, drawWastegate, drawPuffs, drawTurbo, drawBlowOffValve,
   drawFlywheel, drawColdAirIntake, drawSolidMounts,
   drawGearbox, drawThrottleBody, drawEcu, drawKnockSensor, drawWreck,
 ];
