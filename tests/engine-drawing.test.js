@@ -17,7 +17,7 @@ const { drawEngine, pistonAt, DECK, valveLift, camOutline, camBase, boreWidth, S
 // A canvas that notes each fill and stroke it is asked for, with the path, the transform and the style it had then. Paint nobody
 // could see, at zero opacity, is left out. What covers what is not checked: that needs real pixels, so a browser.
 function recordingCanvas() {
-  const shapes = [], style = { globalAlpha: 1 };
+  const shapes = [], gradients = [], style = { globalAlpha: 1 };
   let shape = [], moved = [];
   const saved = [];
   const paint = (name, args, colour) => {
@@ -27,7 +27,7 @@ function recordingCanvas() {
     beginPath: () => { shape = []; }, save: () => { saved.push(moved.slice()); }, restore: () => { moved = saved.pop(); },
     translate: (...args) => { moved.push(['translate', ...args]); }, rotate: (...args) => { moved.push(['rotate', ...args]); },
     setLineDash: dash => { style.dash = dash; },
-    createLinearGradient: (...line) => { const stops = []; return { line, stops, addColorStop: (...stop) => stops.push(stop) }; },
+    createLinearGradient: (...line) => { const stops = []; gradients.push(line); return { line, stops, addColorStop: (...stop) => stops.push(stop) }; },
     ...Object.fromEntries(['fill', 'fillRect'].map(name => [name, (...args) => paint(name, args, style.fillStyle)])),
     ...Object.fromEntries(['stroke', 'strokeRect'].map(name => [name, (...args) => paint(name, args, style.strokeStyle)])),
   };
@@ -35,16 +35,16 @@ function recordingCanvas() {
     get: (_, name) => calls[name] ?? ((...args) => { shape.push([name, ...args]); }),      // the rest build the path
     set: (_, name, value) => { style[name] = value; return true; },
   });
-  return { c, shapes };
+  return { c, shapes, gradients };
 }
 
 // the shapes and the labels drawn for an engine with these parts
 function picture(levels, crankDeg, condition = {}, misses = [], blast = {}) {
-  const parts = { ...freshLevels(), ...levels }, engine = createEngine(() => 0.5), { c, shapes } = recordingCanvas();
+  const parts = { ...freshLevels(), ...levels }, engine = createEngine(() => 0.5), { c, shapes, gradients } = recordingCanvas();
   engine.start(parts);
   const motion = { crankDeg, flow: 0, fanAngle: 0, turboAngle: 0, clock: 0, puffs: [], steam: [], appear: Array(16).fill(1), misses, ...blast };
   const labels = drawEngine(c, { engine, L: parts, now: { ...engine.conditions(parts), ...condition }, lay: layout(parts), px: n => n / 40, motion });
-  return { shapes, labels };
+  return { shapes, labels, gradients };
 }
 
 // what has to be fitted before a part can be, as far as it matters to the drawing
@@ -206,4 +206,9 @@ test('the piston never meets a valve, floating or not', () => {
       assert.ok(SEAT + valveLift(phase, side, parts, float) < piston.crown - piston.dome * dome, `${side} at ${phase}° with ${JSON.stringify(levels)}`);
     }
   }
+});
+
+test('the gradients are made once a frame, however many cylinders share them', () => {
+  const made = cyl => picture({ cyl, comp: 1 }, 100).gradients.length;
+  assert.equal(made(8), made(1));
 });
