@@ -11,7 +11,8 @@ const DERATE_AT = 105;               // °C where the ECU starts pulling power
 const IDLE_CAP = 0.5;                // the most idle can be, as a share of the redline, so a rev always has somewhere to go
 const PEDAL_HEAT = 0.2;              // the extra heat a floored pedal makes for each kW
 const COOLANT_LAG = 5;               // seconds: how slowly the coolant follows the heat at idle
-const REV_SOAK = 25;                 // seconds more with the pedal floored: revs take a while to soak into the coolant
+const REV_SOAK = 25;                 // seconds more with the pedal floored on a warm engine: revs take a while to soak in
+const SOAK_FROM = 50, SOAK_FULL = 60; // °C where the soak starts to come in, and where all of it has
 // the coolant temperature where the ECU starts pulling power: better fuel takes more heat before it knocks
 const hotLine = parts => DERATE_AT + EFFECTS.race.hotLine * parts.race;
 // how much of a whole engine wears away each second at a coolant temperature: nothing up to the hot line, then faster and faster.
@@ -188,7 +189,9 @@ function createEngine(random) {
     heatGen = healthy * econRpm / 9549 * (1 - heatSpared(losses)) * s.heatRatio * (1 + PEDAL_HEAT * throttle);
     heatOut = s.K * (temp - AMBIENT);
     const teq = AMBIENT + heatGen / s.K;
-    temp = Math.min(150, temp + (teq - temp) * (1 - Math.exp(-dt / (COOLANT_LAG + REV_SOAK * throttle))));
+    // the soak only comes in once the engine is warm, so revving a cold one still warms it faster than idling
+    const lag = COOLANT_LAG + REV_SOAK * throttle * clamp((temp - SOAK_FROM) / (SOAK_FULL - SOAK_FROM), 0, 1);
+    temp = Math.min(150, temp + (teq - temp) * (1 - Math.exp(-dt / lag)));
     return events;
   }
 

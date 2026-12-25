@@ -29,7 +29,7 @@ function draw(dt) {
   toggle.classList.toggle('locked', !L.throttle || now.exploded);
   toggle.classList.toggle('on', revToggle.on);
   toggle.classList.toggle('hot', revToggle.on && now.overheating);
-  _setText($('rev-toggle-sub'), revToggle.on ? `${Math.ceil(revToggle.left)}s left` : `${REV_TOGGLE_SECONDS}s · key \``);
+  _setText($('rev-toggle-sub'), revToggle.on ? `${Math.ceil(revToggle.left)}s left` : `${REV_TOGGLE_SECONDS}s · key '`);
   shopTimer -= dt;
   if (shopTimer <= 0) { shopTimer = 0.12; refreshShop(); }
 }

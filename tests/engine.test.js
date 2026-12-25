@@ -308,3 +308,16 @@ test('the engine is revving while the pedal is down: not without a pedal, while 
   engine.blowUp();
   assert.equal(engine.revving, false);
 });
+
+test('revving a cold engine warms it faster than idling, not slower', () => {
+  // a mid-game six, which idles in the seventies, and the same one cooled far better
+  const six = { throttle: 1, cyl: 6, bore: 65, crank: 31, comp: 3, pin: 1, inj: 51, cai: 3, hdr: 3, muf: 1, pipes: 1, cat: 1, cam: 52, overlap: 4, spark: 5, rad: 43, fan: 28, oil: 24, pump: 20 };
+  for (const levels of [six, { ...six, rad: 130 }]) {
+    const parts = build(levels), idling = started(parts), revved = started(parts);
+    for (let i = 1; i <= 60 / STEP; i++) {
+      idling.step(STEP, parts);
+      revved.step(STEP, parts, { rev: true });
+      assert.ok(revved.temp >= idling.temp - 0.5, `${i * STEP} s: ${revved.temp} revved, ${idling.temp} idling`);
+    }
+  }
+});
