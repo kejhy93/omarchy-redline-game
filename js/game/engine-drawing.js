@@ -378,11 +378,63 @@ function drawBlock({ c, strokeRect, line, fill, coolHot, coolCold, cyls, end }) 
   c.fillRect(-S / 2 + 0.1, -4.5, end + S - 0.2, 0.12);
 }
 
+// The valve train at `phase`: a camshaft over each valve pushes it open through a bucket follower. y grows downwards.
+const SEAT = -4.6, BUCKET = -6.1, LIFT = 0.32;          // a closed valve's face, its follower's top, and the most it opens
+const camBase = parts => 0.22 - 0.01 * Math.min(parts.cam, 6);      // a sport cam's base circle is smaller, so its lobe lifts more
+const boreWidth = parts => 1.9 * (1 + Math.min(0.24, 0.012 * parts.bore));
+// how far the cam holds a valve open: exhaust 180–360, intake 360–540, each longer by the overlap
+function camLift(phase, side, parts) {
+  const ov = valveOverlap(parts) / 2, t = (((phase - (side === 'in' ? 360 : 180) + ov) % 720) + 720) % 720;      // exhaust closes late, intake opens early
+  return t < 180 + 2 * ov ? Math.sin(t / (180 + 2 * ov) * Math.PI) * LIFT : 0;
+}
+// how far the valve really is off its seat. Floating valves come off the cam: they bounce twice on their seats after closing.
+function valveLift(phase, side, parts, float) {
+  const ov = valveOverlap(parts) / 2, late = (((phase - (side === 'in' ? 540 : 360) - ov) % 720) + 720) % 720;
+  return camLift(phase, side, parts) || (late < 160 ? Math.abs(Math.sin(late / 80 * Math.PI)) * 0.24 * float * (1 - late / 160) : 0);
+}
+// The cam's outline round its shaft at (x, y): what now points down is what presses the follower, and the point `b` degrees
+// further round gets there 2b crank degrees later, as the cam turns at half crank speed.
+function camOutline(phase, side, parts, x) {
+  const base = camBase(parts), y = BUCKET - base;
+  return Array.from({ length: 60 }, (_, k) => {
+    const b = k * Math.PI / 30, r = base + camLift(phase + 12 * k, side, parts);
+    return [x + r * Math.sin(b), y + r * Math.cos(b)];
+  });
+}
+
 // how strongly floating valves glow, 0 to 1: it can be seen by the time the player is told of the fault, then grows
 const floatGlow = float => 0.25 * Math.min(1, float * FAULT_MAX / FAULT_SHOWS_AT) + 0.55 * float;
-// bore, head, valves, cams, spark, piston, rod and crank web of each one
+// the pent roof of the combustion chamber, from left to right, `w` either side of the bore's centre line
+function chamberRoof(c, w) {
+  for (const [at, y] of [[-1, DECK], [-0.84, -4.72], [-0.2, -4.86], [0.2, -4.86], [0.84, -4.72], [1, DECK]]) c.lineTo(at * w, y);
+}
+
+// the head on the block, with its chambers, ports and spring pockets, and the cam cover with a window cut into it over each
+// cylinder. Everything that moves in them is drawn over it.
+function drawHead({ c, px, strokeRect, L, fg, line, fill, fill2, cyls, end, bw, appear }) {
+  c.beginPath(); c.roundRect(-S / 2 + 0.06, -7.05, end + S - 0.12, 1.2, [0.4, 0.4, 0, 0]);
+  c.fillStyle = fill2; c.fill(); c.strokeStyle = line; c.lineWidth = px(2); c.stroke();
+  for (const { i, x } of cyls) {
+    c.save(); c.translate(x, 0);                          // one head, drawn about its own cylinder
+    c.globalAlpha = appear[i];
+    strokeRect(-1.2, -6.95, 2.4, 1.1, P.background, mix(P.background, fg, 0.3), 1);
+    strokeRect(-S / 2 + 0.06, -5.85, S - 0.12, 1.35, fill2, line, 2);
+    c.beginPath(); chamberRoof(c, bw / 2); c.closePath(); c.fillStyle = P.background; c.fill(); c.strokeStyle = line; c.lineWidth = px(1.2); c.stroke();
+    // intake port on the left, exhaust port on the right
+    for (const [side, out] of [[-1, 1.3], [1, 1.38]]) {
+      for (const [col, w] of [[line, 0.42], [P.background, 0.34]]) {
+        c.beginPath(); c.moveTo(side * bw * 0.27, -4.76); c.quadraticCurveTo(side * bw * 0.4, -5.3, side * out, -5.3);
+        c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'butt'; c.stroke();
+      }
+      strokeRect(side * bw * 0.27 - 0.21, -5.85, 0.42, 0.6, fill, mix(P.background, fg, 0.35), 1);       // spring pocket
+    }
+    c.restore();
+  }
+  c.globalAlpha = 1;
+}
+
+// bore, valves, cams, spark, piston, rod and crank web of each one
 function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, line, fill2, far, cyls, bw, phaseOf, misses, clock, appear }) {
-  const base = 0.22 - 0.01 * Math.min(L.cam, 6);      // a sport cam's base circle is smaller, so its lobe lifts more
   for (const { i, x: bore } of cyls) {
     const x = 0;                                          // drawn about its own crank axis, wherever that is
     c.save(); c.translate(bore, 0);
@@ -391,48 +443,49 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, lin
     const { e, wrist, pinX, pinY, crown: top, dome } = pistonAt(phase, L);
     const adv = sparkAdvance(L), sinceSpark = (phase + adv) % 720;   // spark fires adv° before TDC
     // bore
-    strokeRect(x - bw / 2, -4.5, bw, 3.25, P.background, line, 1.5);
+    strokeRect(x - bw / 2, DECK, bw, 3.25, P.background, line, 1.5);
+    // the charge, from the piston up into the chamber in the head
+    const charge = paint => {
+      const w = bw / 2 - 0.03;
+      c.beginPath(); c.moveTo(-w, top); c.lineTo(-w, DECK); chamberRoof(c, w); c.lineTo(w, top); c.closePath();
+      c.fillStyle = paint; c.fill();
+    };
     // combustion: bright on the power stroke
     const missed = misses[i], burn = missed ? 0 : sinceSpark < 20 ? sinceSpark / 20 : sinceSpark < 140 + adv ? 1 - (sinceSpark - 20) / (120 + adv) : 0;
     if (burn > 0) {
-      const g = c.createLinearGradient(0, -4.5, 0, top);
+      const g = c.createLinearGradient(0, -4.85, 0, top);
       g.addColorStop(0, rgba(P.yellow, 0.95 * burn)); g.addColorStop(1, rgba(P.orange, 0.5 * burn));
-      c.fillStyle = g; c.fillRect(x - bw / 2 + 0.03, -4.5, bw - 0.06, top + 4.5);
+      charge(g);
     }
     // intake charge (cool blue) on the intake stroke
-    if (phase > 360 && phase < 540) { c.fillStyle = rgba(P.cyan, 0.18 * Math.sin((phase - 360) / 180 * Math.PI)); c.fillRect(x - bw / 2 + 0.03, -4.5, bw - 0.06, top + 4.5); }
-    // head
-    strokeRect(x - S / 2 + 0.06, -5.9, S - 0.12, 1.3, fill2, line, 2);
-    // valves: exhaust opens 180–360, intake 360–540
-    const ov = valveOverlap(L) / 2;                                   // exhaust closes late, intake opens early
-    const lift = (start, len) => { const t = (((phase - start) % 720) + 720) % 720; return t < len ? Math.sin(t / len * Math.PI) * 0.32 : bounce(t - len); };
-    // floating valves come off the cam: they bounce twice on their seats after closing, and glow red
-    const bounce = late => late < 160 ? Math.abs(Math.sin(late / 80 * Math.PI)) * 0.24 * now.valveFloat * (1 - late / 160) : 0;
-    const exLift = lift(180 - ov, 180 + 2 * ov), inLift = lift(360 - ov, 180 + 2 * ov);
-    for (const [vx, lift, col] of [[x - bw * 0.27, inLift, P.cyan], [x + bw * 0.27, exLift, P.orange]]) {
-      if (now.valveFloat > 0) poly([[vx, -6.25 + lift], [vx, -4.62 + lift]], rgba(P.red, floatGlow(now.valveFloat)), px(9));
-      c.strokeStyle = col; c.lineWidth = px(2.5); c.beginPath();
-      c.moveTo(vx, -6.25 + lift); c.lineTo(vx, -4.62 + lift);
-      c.moveTo(vx - 0.26, -4.6 + lift); c.lineTo(vx + 0.26, -4.6 + lift);
-      c.stroke();
-      // stiffer springs: a coil round the stem, squeezed as the valve opens, with more turns at every level and a retainer on top
-      if (L.springs) {
-        const from = -6.14 + lift, turns = 3 + 2 * L.springs;
-        poly(Array.from({ length: turns + 1 }, (_, k) => [vx + (k % 2 ? 0.17 : -0.17), from + (-5.3 - from) * k / turns]), P.yellow, px(1.5));
-        poly([[vx - 0.2, from], [vx + 0.2, from]], L.springs >= 3 ? P.accent : fg, px(3));
-      }
-      // cam lobe above the valve, turning at half crank speed
-      const ca = (phase - (col === P.cyan ? 450 : 270)) * Math.PI / 360 + Math.PI / 2;   // lobe points at the valve mid-lift
-      c.save(); c.translate(vx, -6.65); c.rotate(ca);
-      c.beginPath(); c.arc(0, 0, base, Math.PI * 0.2, Math.PI * 1.8); c.lineTo(0.38, 0); c.closePath();
+    if (phase > 360 && phase < 540) charge(rgba(P.cyan, 0.18 * Math.sin((phase - 360) / 180 * Math.PI)));
+    // valves, each with its spring, follower and cam
+    for (const [side, vx, col] of [['in', -bw * 0.27, P.cyan], ['ex', bw * 0.27, P.orange]]) {
+      const lift = valveLift(phase, side, L, now.valveFloat), seat = SEAT + lift, cap = BUCKET + 0.14 + lift;
+      if (now.valveFloat > 0) poly([[vx, BUCKET + lift], [vx, seat - 0.02]], rgba(P.red, floatGlow(now.valveFloat)), px(9));
+      // head, stem and bucket, in one piece
+      c.beginPath();
+      for (const [dx, y] of [[-0.27, seat], [-0.21, seat - 0.08], [-0.05, seat - 0.16], [-0.05, cap], [-0.2, cap], [-0.2, BUCKET + lift],
+        [0.2, BUCKET + lift], [0.2, cap], [0.05, cap], [0.05, seat - 0.16], [0.21, seat - 0.08], [0.27, seat]]) c.lineTo(vx + dx, y);
+      c.closePath(); c.fillStyle = mix(P.background, col, 0.6); c.fill(); c.strokeStyle = col; c.lineWidth = px(1.2); c.stroke();
+      // the spring, squeezed as the valve opens: stiffer ones have more turns at every level, the last with titanium retainers
+      const turns = 3 + 2 * L.springs;
+      poly(Array.from({ length: turns + 1 }, (_, k) => [vx + (k % 2 ? 0.17 : -0.17), cap + (-5.25 - cap) * k / turns]),
+        L.springs ? P.yellow : mix(P.background, fg, 0.6), px(1.5));
+      if (L.springs) poly([[vx - 0.2, cap], [vx + 0.2, cap]], L.springs >= 3 ? P.accent : fg, px(3));
+      // cam lobe on the follower, on its shaft
+      c.beginPath(); for (const [cx, cy] of camOutline(phase, side, L, vx)) c.lineTo(cx, cy); c.closePath();
       c.fillStyle = fill2; c.fill(); c.strokeStyle = L.cam ? P.yellow : fg; c.lineWidth = px(1.5); c.stroke();
-      c.restore();
+      circle(vx, BUCKET - camBase(L), 0.07, fg);
     }
-    // spark plug and its spark
-    strokeRect(x - 0.1, -6.15, 0.2, 0.55, mix(P.background, fg, 0.4), fg, 1);
+    // spark plug, down through the head into the chamber, and its spark
+    strokeRect(-0.07, -5.95, 0.14, 0.4, mix(P.background, fg, 0.75), null);                 // insulator
+    strokeRect(-0.15, -5.55, 0.3, 0.17, mix(P.background, fg, 0.45), fg, 1);                // hex
+    strokeRect(-0.1, -5.38, 0.2, 0.54, mix(P.background, fg, 0.35), fg, 1);                 // thread
+    poly([[0, -4.84], [0, -4.74]], fg, 0.05);
     if (sinceSpark < 24 && !missed) {
       c.strokeStyle = P.yellow; c.lineWidth = px(2); c.beginPath();
-      for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + clock * 20; c.moveTo(x, -4.65); c.lineTo(x + Math.cos(a) * 0.22, -4.65 + Math.sin(a) * 0.22); }
+      for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + clock * 20; c.moveTo(x, -4.7); c.lineTo(x + Math.cos(a) * 0.22, -4.7 + Math.sin(a) * 0.22); }
       c.stroke();
     }
     // crank: the counterweight opposite the pin, and the web that carries the pin
@@ -490,13 +543,13 @@ function drawCoilPacks({ c, px, strokeRect, note, L, fill2, cyls, appear }) {
   if (!L.coils) return;
   for (const { i, x } of cyls) {
     c.globalAlpha = appear[i];
-    strokeRect(x - 0.12, -6.95, 0.24, 0.8, fill2, P.yellow, 1.5);
+    strokeRect(x - 0.12, -6.95, 0.24, 1.0, fill2, P.yellow, 1.5);
     c.strokeStyle = P.yellow; c.lineWidth = px(1.2); c.beginPath();
     for (let k = 0; k <= L.coils; k++) { const y = -6.8 + 0.5 * k / L.coils; c.moveTo(x - 0.12, y + 0.05); c.lineTo(x + 0.12, y - 0.05); }
     c.stroke();
   }
   c.globalAlpha = 1;
-  note('COILS', -S / 2 - 0.15, -6.05, P.yellow, 9, 'right');
+  note('COILS', -S / 2 - 0.15, -6.6, P.yellow, 9, 'right');
 }
 
 // one per cylinder, angled into the intake side of its head: fatter with every level, spraying on the intake stroke
@@ -506,10 +559,10 @@ function drawInjectors({ c, poly, L, fg, cyls, phaseOf, appear }) {
   for (const { i, x } of cyls) {
     const phase = phaseOf(i);
     c.globalAlpha = appear[i];
-    poly([[x - 1.3, -5.7], [x - 1.05, -5.3]], fg, w + 0.05);
-    poly([[x - 1.3, -5.7], [x - 1.05, -5.3]], P.orange, w);
-    poly([[x - 1.05, -5.3], [x - 0.9, -5.06]], fg, 0.06);
-    if (phase > 360 && phase < 540) for (const dx of [-0.08, 0.06, 0.2]) poly([[x - 0.88, -5.02], [x - 0.78 + dx, -4.74]], rgba(P.orange, 0.7), 0.025);
+    const body = [[x - 1.05, -5.95], [x - 0.93, -5.55]];
+    poly(body, fg, w + 0.05); poly(body, P.orange, w);
+    poly([[x - 0.93, -5.55], [x - 0.85, -5.28]], fg, 0.07);                      // the nozzle, into the port
+    if (phase > 360 && phase < 540) for (const dx of [-0.1, 0.02, 0.14]) poly([[x - 0.84, -5.24], [x - 0.76 + dx, -4.96]], rgba(P.orange, 0.7), 0.025);
   }
   c.globalAlpha = 1;
 }
@@ -519,11 +572,8 @@ function drawCrankshaft({ poly, fg, far, end, xF }) {
   poly([[-S / 2 - 0.25, 0], [far ? end + S / 2 : xF, 0]], mix(P.background, fg, 0.55), 0.26);
 }
 
-// cam cover and crankcase, and under the near bank the oil pan
+// crankcase, and under the near bank the oil pan
 function drawCrankcase({ c, px, label, L, rpm, line, bank, far, end, n, xF, clock }) {
-  // cam cover and camshaft line
-  c.strokeStyle = line; c.lineWidth = px(2); c.beginPath();
-  c.roundRect(-S / 2 + 0.06, -7.05, end + S - 0.12, 1.15, 0.4); c.stroke();
   // crankcase
   c.beginPath(); c.roundRect(-S / 2, -1.2, end + S, 2.6, [0, 0, 0.5, 0.5]);
   c.strokeStyle = line; c.lineWidth = px(2.5); c.stroke();
@@ -556,12 +606,12 @@ function drawFlywheel({ c, px, circle, label, L, fg, fill2, xF, fr, crankDeg }) 
   label(L.fly ? `LIGHT FLYWHEEL LV ${L.fly}` : `FLYWHEEL${L.crank ? ' LV ' + L.crank : ''}`, xF, fr + 0.6, L.fly ? P.accent : P.muted);
 }
 
-// along the cam cover, coloured by the fuel in it
+// along the head at the injectors' tops, behind the valve gear, coloured by the fuel in it
 function drawFuelRail({ poly, note, L, fg, end }) {
   if (!L.race) return;
   const fuelCol = [fg, P.yellow, P.green, P.blue][L.race];
-  poly([[-S / 2 + 0.3, -7.2], [end + S / 2 - 0.5, -7.2]], rgba(fuelCol, 0.85), 0.09);
-  note(FUEL_TYPES[L.race].toUpperCase(), -S / 2 - 0.15, -7.2, fuelCol, 9, 'right');
+  poly([[-S / 2 - 0.05, -5.95], [end + S / 2 - 0.5, -5.95]], rgba(fuelCol, 0.85), 0.11);
+  note(FUEL_TYPES[L.race].toUpperCase(), -S / 2 - 0.15, -5.95, fuelCol, 9, 'right');
 }
 
 // a cone filter out past the block, piped to the throttle
@@ -710,7 +760,7 @@ function drawWreck({ c, px, circle, now, n, fg, debris, smoke, sinceBlast }) {
 const ENGINE_LAYERS = [
   drawCoolingPipes, drawFarCrankshaft, drawRadiator, drawFan, drawWaterPump, drawOilCooler, drawSteam, [drawManifold], drawTailpipe, drawCatAndMuffler,
   drawWastegate, drawPuffs, drawTurbo, drawSupercharger, drawIntercooler, drawBlowOffValve,
-  [drawBlock, drawCrankshaft, drawCylinders, drawIridiumPlugs, drawInjectors, drawCoilPacks, drawCrankcase, drawFuelRail, drawThrottleBodies],
+  [drawBlock, drawHead, drawFuelRail, drawCrankshaft, drawCylinders, drawIridiumPlugs, drawInjectors, drawCoilPacks, drawCrankcase, drawThrottleBodies],
   drawFlywheel, drawColdAirIntake, drawSolidMounts,
   drawGearbox, drawThrottleBody, drawEcu, drawKnockSensor, drawWreck,
 ];

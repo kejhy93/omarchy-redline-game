@@ -11,8 +11,8 @@ const STUBS = `const ACTIONS = {};
   const THREE = { MathUtils: { clamp: (x, lo, hi) => Math.max(lo, Math.min(hi, x)) } };
   Math.random = () => 0.5;`;
 const source = ['engine.js', 'upgrades.js', 'faults.js', 'colors.js', 'engine-drawing.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { drawEngine, pistonAt, DECK, layout, cylinderAt, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX } =
-  vm.runInNewContext(`${STUBS}\n${source}\n;({ drawEngine, layout, cylinderAt, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX, pistonAt, DECK })`);
+const { drawEngine, pistonAt, DECK, valveLift, camOutline, camBase, boreWidth, SEAT, BUCKET, S, layout, cylinderAt, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX } =
+  vm.runInNewContext(`${STUBS}\n${source}\n;({ drawEngine, layout, cylinderAt, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX, pistonAt, DECK, valveLift, camOutline, camBase, boreWidth, SEAT, BUCKET, S })`);
 
 // A canvas that notes each fill and stroke it is asked for, with the path, the transform and the style it had then. Paint nobody
 // could see, at zero opacity, is left out. What covers what is not checked: that needs real pixels, so a browser.
@@ -134,7 +134,7 @@ const painted = (levels, crankDeg, valveFloat) => picture(levels, crankDeg, { va
 test('floating valves bounce after closing, and glow red while seated valves do not', () => {
   const missing = (from, others) => from.filter(a => !others.some(b => b.path === a.path));
   // the exhaust valve has just closed, then a moment when neither valve is near closing
-  assert.equal(missing(painted({}, 400, 0), painted({}, 400, 0.5)).length, 1);      // that valve has moved off its seat
+  assert.equal(missing(painted({}, 400, 0), painted({}, 400, 0.5)).length, 3);      // that valve has moved off its seat: its body, filled and outlined, and its spring
   assert.equal(missing(painted({}, 100, 0), painted({}, 100, 0.5)).length, 0);
   const glow = valveFloat => painted({}, 100, valveFloat).filter(s => s.colour === rgba(PALETTE.red, floatGlow(valveFloat)));
   assert.equal(glow(0.5).length, 2);
@@ -179,5 +179,31 @@ test('the piston clears the head, dome and all, and reaches nearly up to it', ()
     const highest = Math.min(...Array.from({ length: 720 }, (_, phase) => pistonAt(phase, parts).crown - pistonAt(phase, parts).dome));
     assert.ok(highest > DECK, `${highest} with ${JSON.stringify(levels)}`);
     assert.ok(highest - DECK < 0.25, 'a gap that looks like real compression');
+  }
+});
+
+const VALVE_BUILDS = [{}, { cam: 6 }, { cam: 6, overlap: 4, comp: 3, pin: 1, bore: 20 }];
+const degrees = Array.from({ length: 720 }, (_, phase) => phase);
+
+test('each cam rides on its follower, and only a floating valve comes off it', () => {
+  for (const levels of VALVE_BUILDS) {
+    const parts = { ...freshLevels(), ...levels };
+    for (const side of ['in', 'ex']) for (const phase of degrees) {
+      const [x, y] = camOutline(phase, side, parts, 0)[0];            // the point of the cam that faces down
+      assert.ok(x === 0 && Math.abs(y - BUCKET - valveLift(phase, side, parts, 0)) < 1e-9, `${side} at ${phase}°`);
+      assert.ok(valveLift(phase, side, parts, 1) >= y - BUCKET - 1e-9, 'a floating valve leaves the cam, never cuts into it');
+    }
+    assert.ok(degrees.some(phase => valveLift(phase, 'ex', parts, 1) > camOutline(phase, 'ex', parts, 0)[0][1] - BUCKET + 0.1));
+  }
+});
+
+test('the piston never meets a valve, floating or not', () => {
+  for (const levels of VALVE_BUILDS) for (const float of [0, 1]) {
+    const parts = { ...freshLevels(), ...levels }, width = boreWidth(parts);
+    const inner = width * 0.27 - 0.27, dome = Math.sqrt(1 - (inner / ((width - 0.1) * 0.36)) ** 2);      // the valve's edge nearest the dome's top
+    for (const side of ['in', 'ex']) for (const phase of degrees) {
+      const piston = pistonAt(phase, parts);
+      assert.ok(SEAT + valveLift(phase, side, parts, float) < piston.crown - piston.dome * dome, `${side} at ${phase}° with ${JSON.stringify(levels)}`);
+    }
   }
 });
