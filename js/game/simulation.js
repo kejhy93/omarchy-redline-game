@@ -31,7 +31,8 @@ function update(dt) {
   }
   rebuildSeen = pts;
 
-  UPGRADES.forEach((u, i) => { if (wasPressed(`buy_${u.id}`)) buy(i); });
+  if (wasPressed('bulk')) setBuyStep(nextStep(buyStep));    // before the buys, which then go by the new step
+  UPGRADES.forEach((u, i) => { if (wasPressed(`buy_${u.id}`)) buy(i, shiftedBuys[u.id]); });
   if (wasPressed('repair')) requestRepair();
   if (wasPressed('rebuild')) requestRebuild();
   if (wasPressed('settings')) $('settings').classList.toggle('show');
