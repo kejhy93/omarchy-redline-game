@@ -10,6 +10,7 @@ function build() {
   buildShop();
   $('settings-btn').onclick = () => $('settings').classList.toggle('show');
   $('sound-btn').onclick = () => { _muted = !_muted; saved.set('muted', _muted); };
+  $('guide-btn').onclick = () => { guidePref = guidePress(guidePref, run.rebuilt); saved.set('guide', guidePref); };
   $('volume').value = Math.round(volume * 100);
   $('rumble').value = Math.round(rumble * 100);
   $('volume').oninput = e => { volume = e.target.value / 100; saved.set('volume', volume); };

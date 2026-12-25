@@ -19,10 +19,10 @@ canvas { display: block; }
 .row .d { grid-column: 2 / 4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: color-mix(in srgb, var(--foreground) 60%, var(--background)); }
 .row.afford { border-color: color-mix(in srgb, var(--green) 55%, transparent); }
 .row.afford .c { color: var(--green); }
-.row.locked { opacity: .4; cursor: default; }
+.row.locked { opacity: .55; cursor: default; }
 .row.maxed .c { color: var(--accent); }
-.row.maxed.once .d, .row.locked .d { display: none; }
-.row.maxed.once .k, .row.locked .k { grid-row: auto; }
+.row.maxed.once .d { display: none; }
+.row.maxed.once .k { grid-row: auto; }
 #shop h2 + .row, .row + h2 { margin-top: 2px; }
 .row.bump { transform: scale(.97); }
 /* maxed parts leave the shop: a short beat showing max/fitted, then the row folds away */
@@ -59,6 +59,11 @@ canvas { display: block; }
 #rev-toggle.hot { color: var(--red); border-color: var(--red); }
 #toast { position: fixed; left: calc((100% - var(--shopw, 340px)) / 2); top: 104px; transform: translateX(-50%); padding: 8px 18px; border-radius: 8px; font-size: 16px; pointer-events: none; opacity: 0; transition: opacity .25s; background: color-mix(in srgb, var(--background) 85%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); white-space: nowrap; }
 #toast.show { opacity: 1; }
+body.guided #toast { top: 150px; }
+#guide { position: fixed; left: 20px; top: 82px; width: calc(100% - var(--shopw, 340px) - 50px); box-sizing: border-box; display: none; text-align: center; font-size: 14px; line-height: 18px; color: var(--accent); pointer-events: none; }
+#guide div { min-height: 18px; }                   /* the warning keeps its place, so the drawing below never jumps */
+#guide-warn { color: var(--orange); }
+body.guided #guide { display: block; }
 #settings { position: fixed; top: 64px; right: calc(var(--shopw, 340px) + 30px); display: none; padding: 16px 20px; border-radius: 10px; background: color-mix(in srgb, var(--background) 92%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent); font-size: 15px; min-width: 240px; }
 #settings.show { display: block; }
 #settings h3 { margin: 0 0 12px; color: var(--accent); letter-spacing: 3px; font-size: 14px; font-weight: normal; }

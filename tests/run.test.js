@@ -163,3 +163,19 @@ test('a rebuild and a wipe both start with an unworn engine', () => {
 test('junk wear in a save is held between 0 and 1', () => {
   for (const [wear, kept] of [['junk', 0], [null, 0], [-3, 0], [7, 1]]) assert.equal(runWith({ wear }).run.wear, kept);
 });
+
+test('a rebuild is remembered apart from the know-how, until a wipe', () => {
+  const { run, store } = runWith({ earned: 1e6 });
+  assert.equal(run.rebuilt, false);
+  run.rebuild();
+  store.set('knowhow', 0);                                        // as if it had all been spent
+  const next = createRun(store);
+  assert.equal(next.rebuilt, true);
+  next.wipe();
+  assert.deepEqual([next.rebuilt, createRun(store).rebuilt], [false, false]);
+});
+
+test('a save with know-how has rebuilt, one without has not', () => {
+  assert.equal(runWith({}, { knowhow: 2 }).run.rebuilt, true);
+  assert.equal(runWith({ money: 5 }).run.rebuilt, false);
+});

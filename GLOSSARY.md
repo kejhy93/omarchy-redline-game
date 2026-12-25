@@ -22,6 +22,9 @@ What one level of a part changes, as a number the player is told: +6% torque, -4
 What the shop says about one part right now: whether it can be bought, its price, and what the next level would do.
 _Avoid_: Row (that is how the shop shows it)
 
+**Next in line**:
+The locked parts the shop shows: in each group the first two that buying what is open now would unlock. The rest, and excluded parts, have no row.
+
 **Engine event**:
 Something that happens to the engine at one moment: it catches, shifts, vents boost or flutters.
 
@@ -91,6 +94,10 @@ What rebuilding gives: a permanent bonus on all income that carries over to ever
 
 **Best**:
 The most ever earned in one run.
+
+**Guide**:
+The line saying what to do next, with a warning under it while the engine is hot. It lasts until the first rebuild, and a switch in Settings turns it off or on.
+_Avoid_: Tutorial, hint
 
 **Seeded game**:
 A game started with a fixed seed, to replay the same one. It starts from nothing and never touches the player's save.

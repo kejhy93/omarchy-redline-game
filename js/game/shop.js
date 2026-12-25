@@ -3,7 +3,6 @@
 // each part's hotkey becomes a buy action
 for (const u of UPGRADES) ACTIONS[`buy_${u.id}`] = hotkeyCodes(u);
 
-const REPAIR_KEY = ';';
 // wear as a whole percentage, which only says 0 for none at all and 100 for an exploded engine
 const wearText = wear => `${wear < 1 ? Math.min(99, Math.ceil(wear * 100)) : 100}%`;
 
@@ -16,6 +15,7 @@ function buy(index) {
   if (!u || state !== 'playing') return;
   const { refused, short } = run.buy(u), L = run.parts;
   if (refused === 'maxed') return; // maxed rows are hidden, so their hotkeys stay silent
+  if (refused === 'locked' && !isListed(u, statusOf(u, L, run.faults), L, nextInLine(L, run.faults))) return;   // no row, no sound
   if (refused === 'locked') return sound(140, 0.12, 'square', 110, 0.05);
   if (refused === 'money') { sound(160, 0.1, 'square', 130, 0.05); return toast(`Need $${fmt(short)} more`); }
   if (isMaxed(u, L)) fadeFrom[u.id] = performance.now(); // show "max"/"fitted" for a beat, then fold the row away
@@ -79,11 +79,12 @@ function buildShop() {
 }
 
 const _setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+const ETA_SHOWN_UNDER = 3600;        // seconds
 const SHOP_FADE_MS = 1050; // keep in sync with the .row.fading animation (delay + duration) in style.css
 function refreshShop() {
   const { earned, knowhow, rebuildPoints: pts, rebuildSpan: [from, to] } = run;
   const now = performance.now(), offers = shopOffers(run, engine), done = [], shown = new Set();
-  for (const { part: u, status, affordable, level, price, text, summary } of offers) {
+  for (const { part: u, status, listed, affordable, level, price, text, summary } of offers) {
     const row = shopRows[u.id], [, n, c, d] = row.children, maxed = status === 'maxed';
     _setText(n.lastChild, level);
     _setText(c, price);
@@ -92,8 +93,8 @@ function refreshShop() {
     row.classList.toggle('maxed', maxed);
     const fading = maxed && now - (fadeFrom[u.id] ?? -Infinity) < SHOP_FADE_MS;
     row.classList.toggle('fading', fading);
-    row.classList.toggle('gone', status === 'hidden' || maxed && !fading);
-    if (maxed && !fading) done.push(summary); else if (status !== 'hidden') shown.add(u.group);
+    row.classList.toggle('gone', !listed || maxed && !fading);
+    if (maxed && !fading) done.push(summary); else if (listed) shown.add(u.group);
     row.classList.toggle('afford', affordable);
   }
   for (const g of GROUPS) groupHeads[g.id].classList.toggle('gone', !shown.has(g.id));
@@ -112,7 +113,9 @@ function refreshShop() {
   n.innerHTML = `Rebuild engine<b>know-how ${knowhow}</b>`;
   _setText(c, pts ? `+${pts}` : '$' + fmt(REBUILD_AT));
   _setText(d, pts ? `Tear down for +${pts} · +${pts + 1} at $${fmt(to)} earned` : `Opens at $${fmt(REBUILD_AT)} earned · now +${knowhowPercent()}% $`);
-  _setText(eta, `$${fmt(left)} to go · ${wait === null ? '—' : '~' + fmtTime(wait)}`);
+  // before the first rebuild, income grows too steeply for a long estimate to be worth anything
+  const vague = !run.rebuilt && (wait === null || wait > ETA_SHOWN_UNDER);
+  _setText(eta, `$${fmt(left)} to go` + (vague ? '' : ` · ${wait === null ? '—' : '~' + fmtTime(wait)}`));
   bar.firstChild.style.width = `${(Math.min(1, Math.max(0, (earned - from) / (to - from))) * 100).toFixed(1)}%`;
   rb.classList.toggle('afford', pts > 0);
 }

@@ -156,6 +156,7 @@ function multiplier(figure, parts) {
   for (const [id, amount] of MULTIPLIERS[figure]) x *= 1 + amount * parts[id];
   return x;
 }
+const REPAIR_KEY = ';';
 const freshLevels = () => Object.fromEntries(UPGRADES.map(u => [u.id, u.id === 'cyl' ? 1 : 0]));
 // the buying rules for a part, given the levels already fitted
 const isMaxed = (u, parts) => u.max !== undefined && parts[u.id] >= u.max;
