@@ -94,8 +94,8 @@ function render2D(dt, now) {
 
   // fit the engine into the space left of the shop, above the gauges; ease when it grows
   const shopW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--shopw')) || 340;
-  const room = $('guide').offsetHeight;                              // the guide's line, when it is up
-  const ax = 20, ay = 90 + (room && room + 14), aw = innerWidth - shopW - 50, ah = innerHeight - ay - 175;
+  const room = $('guide').offsetHeight;                              // the guide's two lines, when it is up
+  const ax = 20, ay = 90 + (room && room + 10), aw = innerWidth - shopW - 50, ah = innerHeight - ay - 175;
   const lay = layout(L);
   const goal = [lay.left, lay.right, lay.top, lay.bottom];
   if (!view) view = goal.slice();

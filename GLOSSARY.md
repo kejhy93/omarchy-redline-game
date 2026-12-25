@@ -96,7 +96,7 @@ What rebuilding gives: a permanent bonus on all income that carries over to ever
 The most ever earned in one run.
 
 **Guide**:
-The line saying what to do next. It lasts until the first rebuild, and a switch in Settings turns it off or on.
+The line saying what to do next, with a warning under it while the engine is hot. It lasts until the first rebuild, and a switch in Settings turns it off or on.
 _Avoid_: Tutorial, hint
 
 **Seeded game**:

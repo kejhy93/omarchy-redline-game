@@ -13,7 +13,7 @@ function runWith(state = {}, more = {}) {
   return createRun(store);
 }
 const cool = { temp: 60, revving: false };
-const line = (levels, engine = cool, state = {}, more = {}) => createGuide().line(runWith({ L: levels, ...state }, more), engine);
+const line = (levels, engine = cool, state = {}, more = {}) => createGuide().lines(runWith({ L: levels, ...state }, more), engine).goal;
 
 test('each step is shown until it is done, in order', () => {
   assert.match(line({}), /wider bore \(2\)/);
@@ -29,18 +29,32 @@ test('a step already passed in the middle of a run is not asked for again', () =
   assert.match(line({ cyl: 2, throttle: 1 }), /gearbox/);         // no camshaft left, but the pedal is in
 });
 
-test('a hot engine asks for cooling, until it has cooled a way down', () => {
-  const guide = createGuide(), run = runWith(), at = (temp, revving = false) => guide.line(run, { temp, revving });
-  assert.match(at(99), /wider bore/);
-  assert.match(at(100), /add cooling, such as a radiator core \(Z\)/);
-  assert.match(at(96), /add cooling/);
-  assert.match(at(96, true), /stop revving/);
-  assert.match(at(94), /wider bore/);
-  assert.match(at(99), /wider bore/);
+test('a hot engine adds a warning under the goal, until it has cooled a way down', () => {
+  const guide = createGuide(), run = runWith(), at = (temp, revving = false) => {
+    const { goal, warning } = guide.lines(run, { temp, revving });
+    assert.match(goal, /wider bore/);                             // the goal stays
+    return warning;
+  };
+  assert.equal(at(99), '');
+  assert.match(at(100), /nears the red: add cooling, such as a radiator core \(Z\)/);
+  assert.match(at(96), /nears the red/);
+  assert.match(at(96, true), /Nearly too hot: stop revving/);
+  assert.match(at(105), /nears the red/);
+  assert.match(at(106), /Too hot and wearing: add cooling/);
+  assert.match(at(116, true), /Too hot and wearing: stop revving/);
+  assert.equal(at(94), '');
+  assert.equal(at(99), '');
 });
 
-test('a blown engine is to be repaired before anything else', () => {
-  assert.match(line({}, { temp: 130, revving: false }, { wear: 1 }), /press ; to repair/);
+test('a blown engine is to be repaired before anything else, with no warning', () => {
+  const says = createGuide().lines(runWith({ wear: 1 }), { temp: 130, revving: false });
+  assert.match(says.goal, /press ; to repair/);
+  assert.equal(says.warning, '');
+});
+
+test('the second cylinder is saved for, then bought', () => {
+  assert.match(line({ bore: 1 }, cool, { money: 149 }), /^Save \$150/);
+  assert.match(line({ bore: 1 }, cool, { money: 150 }), /^Bolt on a second cylinder \(1\) now/);
 });
 
 test('before the first rebuild, the open rebuild says that waiting pays, and suggests it from +10', () => {

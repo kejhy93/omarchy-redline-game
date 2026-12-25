@@ -22,7 +22,9 @@ function draw(dt) {
   const guided = guideOn(guidePref, run.rebuilt);
   _setText($('guide-btn'), guided ? 'ON' : 'OFF');
   document.body.classList.toggle('guided', guided && state !== 'title');
-  _setText($('guide'), guided ? guide.line(run, engine) : '');
+  const says = guided ? guide.lines(run, engine) : { goal: '', warning: '' };
+  _setText($('guide-goal'), says.goal);
+  _setText($('guide-warn'), says.warning);
   const rev = $('rev');
   rev.classList.toggle('locked', !L.throttle);
   rev.classList.toggle('held', revButton || revToggle.on);
