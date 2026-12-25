@@ -32,6 +32,18 @@ test('coolant runs forwards at any RPM and frame rate, never far enough in a fra
   assert.equal(still.flow, 0);
 });
 
+test('the belts follow the crank at low RPM, and are held back to a step a frame at high RPM', () => {
+  const step = rpm => {
+    const motion = started(build({}));
+    motion.advance(FRAME, { rpm, boost: 0 }, turning, build({}));
+    return { belt: motion.beltTurn, crank: motion.crankDeg * Math.PI / 180 };
+  };
+  const slow = step(800), fast = step(6000), faster = step(12000);
+  assert.ok(Math.abs(slow.belt - slow.crank) < 1e-9);
+  assert.ok(fast.belt < fast.crank);
+  assert.equal(faster.belt, fast.belt);
+});
+
 test('a new cylinder grows in while the others stay in place', () => {
   const motion = started(build({ cyl: 2 })), three = build({ cyl: 3 });
   assert.deepEqual([...motion.appear], [1, 1, ...Array(14).fill(0)]);
