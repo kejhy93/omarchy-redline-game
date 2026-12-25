@@ -38,15 +38,26 @@ The dollars the engine's power brings in each second, raised by the gear it is i
 _Avoid_: Earned (that is the run's total so far)
 
 **Hot line**:
-The coolant temperature where the ECU starts cutting RPM.
+The coolant temperature where the ECU starts cutting RPM and the engine starts to wear.
 _Avoid_: Overheat threshold
 
 **ECU cut**:
 The share of RPM the ECU takes away above the hot line.
 _Avoid_: Throttling (that is the player's pedal)
 
+**Wear**:
+The lasting harm from running past the hot line, from 0 to 100%. It never heals by itself.
+_Avoid_: Damage, health
+
+**Explosion**:
+What happens at 100% wear: every part loses a level, except the last cylinder, and the engine is dead until it is repaired.
+
+**Repair**:
+Paying a share of the money at hand to take all the wear away.
+_Avoid_: Fix (that is what a part does to a fault), rebuild
+
 **Run**:
-One engine's life, from a single piston until it is rebuilt: its money, its fitted parts, the faults it has had and what it has earned.
+One engine's life, from a single piston until it is rebuilt: its money, its fitted parts, its wear, the faults it has had and what it has earned.
 _Avoid_: Round, game, session
 
 **Earned**:

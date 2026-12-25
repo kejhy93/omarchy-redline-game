@@ -1,13 +1,18 @@
 'use strict';
 
-// ---- the run: money, fitted parts, know-how, best, and the save ---------------------------------
-// Every rule about earning, buying, rebuilding and saving, and the only code that writes them to the store. It knows
+// ---- the run: money, fitted parts, wear, know-how, best, and the save ---------------------------
+// Every rule about earning, buying, wear and repair, rebuilding and saving, and the only code that writes them to the store. It knows
 // nothing of screens, sound or physics: the shop and the settings ask it to act, then show the result.
 // `store` is anything with the frame's saved.get / set / remove; a seeded game and the tests hand it a memoryStore().
 // Uses the parts catalogue (upgrades.js) and the faults (faults.js). Runs without a browser: see tests/run.test.js.
 
 const REBUILD_AT = 1e6;              // run earnings needed to rebuild
 const KNOWHOW_BONUS = 0.1;           // extra income per know-how point, forever
+
+const REPAIR_SHARE = 0.75;           // of the money at hand, to repair a fully worn engine; less wear costs less in proportion
+
+// what an explosion leaves: every part a level lower, but always one cylinder to build on
+const wreckedLevels = parts => Object.fromEntries(Object.entries(parts).map(([id, level]) => [id, Math.max(id === 'cyl' ? 1 : 0, level - 1)]));
 
 // a save that lasts as long as the page
 function memoryStore() {
@@ -22,18 +27,19 @@ function memoryStore() {
 function createRun(store) {
   // `parts` holds the level of every part, by id. It is replaced, never changed, so nobody can fit a part but buy().
   // `faults` holds the ids of the faults this run has had, and is replaced the same way.
-  let parts, faults, money, earned, knowhow, best;
+  // `wear` runs from 0 to 1, where the engine has exploded and stays dead until it is repaired.
+  let parts, faults, money, earned, wear, knowhow, best;
 
   // the faults in a save, leaving out junk and any the game no longer has
   const knownFaults = ids => Object.freeze(FAULTS.map(f => f.id).filter(id => Array.isArray(ids) && ids.includes(id)));
-  function begin() { parts = Object.freeze(freshLevels()); faults = Object.freeze([]); money = 0; earned = 0; }
+  function begin() { parts = Object.freeze(freshLevels()); faults = Object.freeze([]); money = 0; earned = 0; wear = 0; }
   function noteBest() { if (earned > (best ?? 0)) { best = earned; store.set('best', best); } }
 
   // Continues the saved run, or begins one. Returns whether there was one, and the coolant temperature it was saved at.
   function load() {
     begin();
     const state = store.get('state', null);
-    if (state) { parts = Object.freeze({ ...parts, ...state.L }); faults = knownFaults(state.faults); money = state.money ?? 0; earned = state.earned ?? 0; }
+    if (state) { parts = Object.freeze({ ...parts, ...state.L }); faults = knownFaults(state.faults); money = state.money ?? 0; earned = state.earned ?? 0; wear = Math.min(1, Math.max(0, Number(state.wear) || 0)); }
     knowhow = store.get('knowhow', 0);
     best = store.get('best', null);
     return { resumed: state !== null, temp: state?.temp };
@@ -41,7 +47,7 @@ function createRun(store) {
 
   // `temp`: the engine's coolant temperature, kept for load(). Leave it out for a cold engine.
   function save(temp) {
-    store.set('state', { L: parts, faults, money, earned, temp });
+    store.set('state', { L: parts, faults, money, earned, wear, temp });
     store.set('knowhow', knowhow);
     noteBest();
   }
@@ -65,6 +71,23 @@ function createRun(store) {
     money -= cost;
     parts = Object.freeze({ ...parts, [part.id]: parts[part.id] + 1 });
     return {};
+  }
+
+  // Wears the engine by a share of a whole one. Returns whether that made it explode, which costs every part a level.
+  function wearDown(share) {
+    if (wear >= 1) return false;
+    wear = Math.min(1, wear + share);
+    if (wear < 1) return false;
+    parts = Object.freeze(wreckedLevels(parts));
+    return true;
+  }
+
+  const repairCost = () => money * REPAIR_SHARE * wear;
+  // Takes all the wear away, whatever it is. It costs a share of the money, so it can always be paid. Returns the price.
+  function repair() {
+    const cost = repairCost();
+    money -= cost; wear = 0;
+    return cost;
   }
 
   // floor(cbrt(earned / 1e5)), corrected against the exact cube thresholds so float error can't land it one off either way
@@ -102,11 +125,14 @@ function createRun(store) {
 
   load();
   return {
-    load, save, earn, noteFault, buy, rebuild, wipe,
+    load, save, earn, noteFault, buy, wearDown, repair, rebuild, wipe,
     get parts() { return parts; },
     get faults() { return faults; },
     get money() { return money; },
     get earned() { return earned; },                         // this run, whatever was spent
+    get wear() { return wear; },                             // 0 = none, 1 = exploded
+    get exploded() { return wear >= 1; },
+    get repairCost() { return repairCost(); },               // dollars, for all of the wear
     get knowhow() { return knowhow; },
     get bonus() { return 1 + KNOWHOW_BONUS * knowhow; },     // what know-how multiplies income by
     get best() { return best; },                             // the most ever earned in one run, or null

@@ -11,7 +11,7 @@ const { UPGRADES, createEngine, createSoundMix, freshLevels, stats } = vm.runInN
 const build = levels => ({ ...freshLevels(), ...levels });
 // an engine as the mix reads it, held in one shape: idling and warm unless told otherwise
 const IDLE = { rpm: 900, throttle: 0, boost: 0, gear: 0, cranking: false, fuelCut: false, catchMiss: 0 };
-const CALM = { turning: true, cold: 0, boiling: 0, knock: 0, misfire: 0, valveFloat: 0, wastegate: 0, fanWork: 0, fanSpeed: 3, fanBlades: 4 };
+const CALM = { turning: true, cold: 0, boiling: 0, knock: 0, misfire: 0, valveFloat: 0, wastegate: 0, fanWork: 0, fanSpeed: 3, fanBlades: 4, wear: 0 };
 const mixer = () => createSoundMix(() => 0.5);
 const heard = (levels, engine = {}, now = {}, events = [], mix = mixer()) => mix({ ...IDLE, ...engine }, { ...CALM, ...now }, build(levels), events);
 const voices = (...args) => heard(...args).voices;
@@ -117,7 +117,7 @@ test('every voice stays a real number, whatever is fitted', () => {
     for (let i = 0; i < 1800; i++) {
       const events = engine.step(1 / 120, parts, { rev: i < 1300 });
       if (i % 2) continue;
-      const { voices: v, moments } = mix(engine, engine.conditions(parts), parts, events);
+      const { voices: v, moments } = mix(engine, { ...engine.conditions(parts), wear: 0.9 }, parts, events);
       assert.equal(Object.keys(v).join(), names);
       for (const [name, x] of Object.entries(v)) assert.ok(Number.isFinite(x) && (x >= 0 || name === 'scoopDb'), `${name}: ${x}`);
       for (const m of moments) assert.ok(m.sound === 'clunk' || m.strength > 0 && m.strength <= 1.01, `${m.sound}: ${m.strength}`);
@@ -132,4 +132,10 @@ test('the player has a place for every voice, and no others', () => {
   const audio = new Proxy({}, { get: (_, key) => key === 'sampleRate' ? 100 : key === 'createBuffer' ? () => ({ getChannelData: () => new Float32Array(8) }) : anything() });
   assert.deepEqual(Object.keys(player.buildEngine(audio).voices).sort(), Object.keys(voices({})).sort());
   assert.deepEqual(Object.keys(player.PLAY_MOMENT).sort(), ['blowoff', 'clunk', 'flutter', 'wastegate']);
+});
+
+test('a worn engine rattles, from half its life on', () => {
+  const clatter = wear => voices({}, {}, { wear }).clatter;
+  assert.deepEqual([clatter(0), clatter(0.5)], [0, 0]);
+  assert.ok(clatter(0.75) > 0 && clatter(1) > clatter(0.75) && clatter(1) <= 1);
 });

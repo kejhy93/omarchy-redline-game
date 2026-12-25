@@ -10,6 +10,9 @@ const AMBIENT = 20;                  // °C of the air, and of a cold engine
 const DERATE_AT = 105;               // °C where the ECU starts pulling power
 // the coolant temperature where the ECU starts pulling power: better fuel takes more heat before it knocks
 const hotLine = parts => DERATE_AT + EFFECTS.race.hotLine * parts.race;
+// how much of a whole engine wears away each second at a coolant temperature: nothing up to the hot line, then faster and faster.
+// 5 °C past it takes 10 minutes to ruin an engine, 25 °C past it 24 seconds.
+const wearRate = (parts, temp) => Math.max(0, temp - hotLine(parts)) ** 2 / 15000;
 // how hard the turbo pushes, in levels: a wastegate makes every one of them pull harder
 const turboPush = parts => parts.turbo * (1 + EFFECTS.wg.turboTorque * parts.wg);
 // gearbox: overall ratio per gear (1st = 1). An upshift drops the RPM by the step to the next ratio.
@@ -60,6 +63,7 @@ function createEngine(random) {
   let crank, plainCrank;
   // cold start: seconds of cranking left and done, then the flare as it catches; plain RPM (see step); idle hunting
   let crankLeft, crankT, flare, econRpm, hunt, huntGoal, huntTimer;
+  let blown = false;                   // it has exploded: it stands still until start()
   const stopped = () => ({ rpm: 0, gear: 0, shiftLeft: 0, fuelCut: false });
 
   // cold start: the starter cranks for a moment (longer with more cylinders), then it catches and flares.
@@ -70,6 +74,15 @@ function createEngine(random) {
     derate = 1; losses = {}; torque = 0; power = 0; heatGen = 0; heatOut = 0;
     crankLeft = (0.8 + 0.08 * parts.cyl) * crankScale; crankT = 0; flare = 0; econRpm = 0;
     hunt = 0; huntGoal = 0; huntTimer = 0;
+    blown = false;
+  }
+
+  // The engine explodes: it stops dead, makes nothing and only cools down, until the next start().
+  function blowUp() {
+    blown = true;
+    crank = stopped(); plainCrank = stopped();
+    throttle = 0; boost = 0; catchMiss = 0; crankLeft = 0; flare = 0; econRpm = 0;
+    derate = 1; losses = {}; torque = 0; power = 0; heatGen = 0;
   }
 
   // how fast the RPM can climb and fall, in rpm per second: a capped climb and a slow fall, so a rev is a long rising note
@@ -111,6 +124,11 @@ function createEngine(random) {
   // 'shift' (a gear went in, up or down), 'upshift' (as well, when it was up from a lower gear), 'blowoff', 'flutter'.
   function step(dt, parts, { rev = false, holdCrank = false } = {}) {
     const s = stats(parts), events = [];
+    if (blown) {
+      heatOut = s.K * (temp - AMBIENT);
+      temp = damp(temp, AMBIENT, 1 / 20, dt);                               // no pump turning, so it cools slowly
+      return events;
+    }
     const pedal = parts.throttle && rev && crankLeft <= 0;
     const want = pedal ? 1 : 0, wasThrottle = throttle;
     // throttle lag: one throttle plate and a long plenum fill slowly; individual throttle bodies answer at once
@@ -182,7 +200,7 @@ function createEngine(random) {
       cold: coldness(),                                   // 1 = stone cold, 0 = warmed up
       overheating: temp > hot,                            // past the hot line, so the ECU is cutting
       boiling: clamp((temp - (hot - 3)) / 15, 0, 1),      // steam and bubbling, from just under the hot line
-      knock: crankLeft > 0 ? 0 : Math.min(1, knocking(parts, { temp, throttle })) * faultLeft('knock', parts),   // it costs torque too: see faults.js
+      knock: crankLeft > 0 || blown ? 0 : Math.min(1, knocking(parts, { temp, throttle })) * faultLeft('knock', parts),   // it costs torque too: see faults.js
       misfire: totalLoss(losses, fault => fault.misfires),   // the share of firings that make no power
       valveFloat,                                         // how far the valves lag the cam: 1 = as bad as it gets
       wastegate: parts.wg && parts.turbo ? clamp((boost - 0.75) / 0.25, 0, 1) : 0,   // how far open
@@ -213,7 +231,7 @@ function createEngine(random) {
   }
 
   return {
-    start, step, conditions, coolingGain,
+    start, step, blowUp, conditions, coolingGain,
     get rpm() { return crank.rpm; },
     get temp() { return temp; },            // coolant, °C
     get throttle() { return throttle; },    // 0..1, after the lag

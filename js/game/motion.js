@@ -16,6 +16,7 @@ const firingMisses = (cycle, slot, n, share) => (((cycle * 0.6180339887498949 + 
 // `random` (0..1) scatters the puffs and the steam
 function createMotion(random) {
   let crankDeg, flow, fanAngle, turboAngle, puffs, steam;
+  let debris, smoke, sinceBlast;       // what an explosion throws out; seconds since it, or null without one
   let appear, lastCycle;               // by cylinder: 0 to 1 as it is bolted on; the exhaust cycle it was last seen in
   let misses, sparkCycle;              // by cylinder: whether its latest firing missed; the cycle that firing began
 
@@ -23,6 +24,7 @@ function createMotion(random) {
   function start(parts) {
     crankDeg = 0; flow = 0; fanAngle = 0; turboAngle = 0;
     puffs = []; steam = [];
+    debris = []; smoke = []; sinceBlast = null;
     appear = Array.from({ length: FIRING_ORDERS.length }, (_, i) => i < parts.cyl ? 1 : 0);
     lastCycle = []; misses = []; sparkCycle = [];
   }
@@ -32,7 +34,16 @@ function createMotion(random) {
     for (let i = 0; i < 6; i++) puffs.push({ x: 0, y: 0, vx: 0.8 + seeded() * 1.5, vy: -0.3 - seeded() * 0.8, life: 0, max: 1.6 + seeded() });
   }
 
-  // Moves everything on by dt seconds. `now`: engine.conditions()
+  // The engine blows up: every cylinder throws out pieces. Until the next start(), advance() keeps it smoking.
+  function explode(parts) {
+    sinceBlast = 0;
+    for (let i = 0; i < parts.cyl; i++) for (let j = 0; j < 14; j++) {
+      debris.push({ cylinder: i, x: (random() - 0.5) * 1.5, y: -random() * 3, vx: (random() - 0.5) * 11, vy: -3 - random() * 9,
+        size: 0.1 + random() * 0.25, angle: random() * 6, spin: (random() - 0.5) * 14, life: 0, max: 1.5 + random() });
+    }
+  }
+
+  // Moves everything on by dt seconds. `now`: engine.conditions(), and whether the run's engine has `exploded`
   function advance(dt, { rpm, boost }, now, parts) {
     const vr = 1.1 * Math.pow(Math.max(rpm, 0) / 1000, 0.8);     // slowed down so the eye can follow
     crankDeg += vr * 360 * dt;
@@ -63,16 +74,29 @@ function createMotion(random) {
     }
     for (const p of steam) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; }
     steam = steam.filter(p => p.life < p.max);
+    if (now.exploded) {
+      if (sinceBlast !== null) sinceBlast += dt;
+      if (smoke.length < 40 && random() < dt * 9) {
+        smoke.push({ cylinder: Math.floor(random() * n), x: (random() - 0.5) * 1.2, y: 0, vx: 0.3 + random() * 0.5, vy: -0.9 - random() * 0.8, life: 0, max: 2.5 + random() });
+      }
+    }
+    for (const p of debris) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 16 * dt; p.angle += p.spin * dt; }
+    debris = debris.filter(p => p.life < p.max);
+    for (const p of smoke) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+    smoke = smoke.filter(p => p.life < p.max);
   }
 
   return {
-    start, caught, advance,
+    start, caught, explode, advance,
     get crankDeg() { return crankDeg; },        // degrees turned since the start
     get flow() { return flow; },                // how far the coolant dashes have run
     get fanAngle() { return fanAngle; },        // radians
     get turboAngle() { return turboAngle; },    // radians
     get puffs() { return puffs; },              // each { x, y, life, max }: where it is, and its age of `max` seconds
     get steam() { return steam; },              // the same
+    get debris() { return debris; },            // each { cylinder, x, y, size, angle, life, max }, measured from that cylinder
+    get smoke() { return smoke; },              // each { cylinder, x, y, life, max }
+    get sinceBlast() { return sinceBlast; },    // seconds since it blew up, or null
     get misses() { return misses; },            // by cylinder: true = its latest firing missed, so it stays dark
     get appear() { return appear; },            // by cylinder: 0 = not there, 1 = fully bolted on
   };

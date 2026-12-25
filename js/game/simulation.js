@@ -19,6 +19,7 @@ function update(dt) {
     else hearEngine(event);
   }
   noticeFaults();
+  wearEngine(dt);
   income.earn(dt, engine, run);
   score = run.earned;
   const pts = run.rebuildPoints;
@@ -29,10 +30,11 @@ function update(dt) {
   rebuildSeen = pts;
 
   UPGRADES.forEach((u, i) => { if (wasPressed(`buy_${u.id}`)) buy(i); });
+  if (wasPressed('repair')) requestRepair();
   if (wasPressed('rebuild')) requestRebuild();
   if (wasPressed('settings')) $('settings').classList.toggle('show');
 
-  if (engine.temp > hotLine(run.parts) + 3) {
+  if (!run.exploded && engine.temp > hotLine(run.parts) + 3) {
     alarmTimer -= dt;
     if (alarmTimer <= 0) { alarmTimer = 1.5; sound(988, 0.1, 'square', 988, 0.04); setTimeout(() => sound(740, 0.12, 'square', 740, 0.04), 130); }
   } else alarmTimer = 0.3;

@@ -10,7 +10,7 @@ function createSoundMix(random) {
   const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   let lastRpm = 0, wgOpen = false;
 
-  // Call it once per frame. `now`: engine.conditions(). `events`: what the engine did since the last call.
+  // Call it once per frame. `now`: engine.conditions() and the run's wear. `events`: what the engine did since the last call.
   // Returns `voices`, a number for everything that sounds all the time, and `moments`, the sounds that start now:
   // { sound: 'wastegate' | 'blowoff' | 'flutter', strength: up to about 1, from } or { sound: 'clunk', hard, from }, where
   // `from` (0..1) is the spot to start in the recorded noise, so no two are the same.
@@ -85,8 +85,8 @@ function createSoundMix(random) {
       knock: now.knock,
       // valve tick: crisper with a sport cam, louder cold (oil not at the lifters yet), lost in the exhaust at high RPM
       tick: (0.3 + 0.14 * Math.min(parts.cam, 5)) * clamp(1 - (r - 1000) / 4500, 0.15, 1) * (1 + 0.8 * now.cold),
-      // valves that float slam shut late and bounce
-      clatter: now.valveFloat,
+      // valves that float slam shut late and bounce; past half its life a worn engine rattles the same way
+      clatter: Math.max(now.valveFloat, 1.4 * Math.max(0, now.wear - 0.5)),
       tickTone: parts.overlap / 4,
       tickCrisp: Math.min(parts.cam, 5) / 5,
       // longer crank, longer headers: more cylinders lower the pipe note a touch (the pipe's delay, in seconds)

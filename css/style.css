@@ -31,7 +31,13 @@ canvas { display: block; }
 @keyframes shop-leave { from { max-height: 60px; } to { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; border-width: 0; margin-top: -4px; } }
 #fitted p { margin: 0 4px; font-size: 12px; line-height: 1.4; color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
 #fitted h2 { --g: var(--foreground); color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
-#rebuild { margin-top: auto; position: sticky; bottom: 0; background: color-mix(in srgb, var(--background) 80%, var(--foreground)); }
+#shop-foot { margin-top: auto; position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 4px; background: var(--background); }
+#repair { background: color-mix(in srgb, var(--background) 80%, var(--foreground)); }
+#repair .k { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 50%, transparent); }
+#repair .c { color: var(--orange); }
+#repair.blown { border-color: var(--red); }
+#repair.blown .k, #repair.blown .n b, #repair.blown .c { color: var(--red); }
+#rebuild { background: color-mix(in srgb, var(--background) 80%, var(--foreground)); }
 #rebuild .k { color: var(--magenta); border-color: color-mix(in srgb, var(--magenta) 50%, transparent); }
 #rebuild.afford { border-color: var(--magenta); }
 #rebuild.afford .c { color: var(--magenta); }
@@ -46,7 +52,7 @@ canvas { display: block; }
 #rev:active, #rev.held { transform: scale(.94); }
 #rev.locked { color: color-mix(in srgb, var(--foreground) 40%, var(--background)); border-color: color-mix(in srgb, var(--foreground) 25%, transparent); cursor: default; box-shadow: none; }
 #rev.hot { color: var(--red); border-color: var(--red); }
-#toast { position: fixed; left: calc((100% - var(--shopw, 340px)) / 2); top: 78px; transform: translateX(-50%); padding: 8px 18px; border-radius: 8px; font-size: 16px; pointer-events: none; opacity: 0; transition: opacity .25s; background: color-mix(in srgb, var(--background) 85%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); white-space: nowrap; }
+#toast { position: fixed; left: calc((100% - var(--shopw, 340px)) / 2); top: 104px; transform: translateX(-50%); padding: 8px 18px; border-radius: 8px; font-size: 16px; pointer-events: none; opacity: 0; transition: opacity .25s; background: color-mix(in srgb, var(--background) 85%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); white-space: nowrap; }
 #toast.show { opacity: 1; }
 #settings { position: fixed; top: 64px; right: calc(var(--shopw, 340px) + 30px); display: none; padding: 16px 20px; border-radius: 10px; background: color-mix(in srgb, var(--background) 92%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent); font-size: 15px; min-width: 240px; }
 #settings.show { display: block; }

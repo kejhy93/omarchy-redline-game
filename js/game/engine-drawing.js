@@ -55,8 +55,13 @@ function render2D(dt, now) {
     c.fillText(l.text, sx, sy);
   }
 
-  // overheat banner
-  if (now.overheating && Math.floor(clock * 2.5) % 2 === 0) {
+  // blown or overheating banner
+  if (now.exploded) {
+    const [sx] = toScreen((vl + vr) / 2, 0);
+    c.font = `bold ${Math.round(20 * DPR)}px ui-monospace, monospace`;
+    c.textAlign = 'center'; c.fillStyle = P.red;
+    c.fillText(`ENGINE BLOWN · REPAIR IT WITH ${REPAIR_KEY}`, sx, (ay - 6) * DPR);
+  } else if (now.overheating && Math.floor(clock * 2.5) % 2 === 0) {
     const [sx] = toScreen((vl + vr) / 2, 0);
     c.font = `bold ${Math.round(20 * DPR)}px ui-monospace, monospace`;
     c.textAlign = 'center'; c.fillStyle = P.red;
@@ -67,7 +72,7 @@ function render2D(dt, now) {
 }
 
 // Draws the engine on `c`, already scaled to the engine's own units (`px` turns screen pixels into them). `motion` holds what the
-// animation has reached: crankDeg, flow, fanAngle, turboAngle, clock, puffs, steam, appear, misses. Returns the labels to paint over it.
+// animation has reached: crankDeg, flow, fanAngle, turboAngle, clock, puffs, steam, debris, smoke, sinceBlast, appear, misses. Returns the labels to paint over it.
 function drawEngine(c, { engine, L, now, lay, px, motion }) {
   const { rpm, temp, throttle, derate, gear: gearNo } = engine, { crankDeg, flow } = motion;
   const heat = THREE.MathUtils.clamp((temp - 50) / 70, 0, 1);
@@ -596,11 +601,45 @@ function drawKnockSensor({ c, px, strokeRect, circle, poly, label, L, now, fg, l
   label('KNOCK SENSOR', end2 + 0.1, y + 0.42, hears ? P.red : P.muted, 9, 'left');
 }
 
+// An exploded engine: scorched, a jagged hole in every cylinder, smoke, and for a moment the flash and the pieces flying out.
+function drawWreck({ c, px, circle, now, n, fg, debris, smoke, sinceBlast }) {
+  if (!now.exploded) return;
+  for (let i = 0; i < n; i++) {
+    const x = i * S, y = -3.2;
+    c.fillStyle = rgba(P.background, 0.55); c.fillRect(x - S / 2, -6.2, S, 7.4);
+    c.beginPath();
+    for (let j = 0; j < 14; j++) {                                     // the same ragged edge every frame
+      const a = j * Math.PI / 7, r = j % 2 ? 0.55 + 0.12 * ((i + j) % 3) : 1.05 + 0.18 * ((i * 2 + j) % 4);
+      c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 1.2);
+    }
+    c.closePath();
+    c.fillStyle = P.background; c.fill(); c.strokeStyle = P.red; c.lineWidth = px(2.5); c.stroke();
+    c.strokeStyle = rgba(P.red, 0.7); c.lineWidth = px(1.5); c.beginPath();
+    for (const [dx, dy] of [[-1.35, -2.1], [1.3, -1.7], [1.4, 1.9], [-1.25, 2.3]]) {   // cracks running out of the hole
+      c.moveTo(x + dx * 0.5, y + dy * 0.5); c.lineTo(x + dx * 0.8, y + dy * 0.6); c.lineTo(x + dx * 0.85, y + dy * 0.85); c.lineTo(x + dx, y + dy);
+    }
+    c.stroke();
+  }
+  for (const p of smoke) circle(p.cylinder * S + p.x, -3.6 + p.y, 0.25 + p.life * 0.4, rgba(LIGHT ? P.muted : fg, 0.22 * (1 - p.life / p.max)));
+  if (sinceBlast === null) return;                                       // it blew in an earlier visit
+  const flash = 1 - sinceBlast / 0.7;
+  if (flash > 0) for (let i = 0; i < n; i++) {
+    circle(i * S, -3.2, 1 + sinceBlast * 6, rgba(P.orange, 0.6 * flash));
+    circle(i * S, -3.2, 0.6 + sinceBlast * 3.5, rgba(P.yellow, 0.8 * flash));
+  }
+  for (const p of debris) {
+    const x = p.cylinder * S + p.x, y = -3.2 + p.y;
+    c.beginPath();
+    for (const a of [0, 2, 3.6]) c.lineTo(x + Math.cos(p.angle + a) * p.size, y + Math.sin(p.angle + a) * p.size);
+    c.closePath(); c.fillStyle = rgba(p.size > 0.22 ? P.orange : fg, Math.min(1, 2 * (1 - p.life / p.max))); c.fill();
+  }
+}
+
 // Everything on the engine, back to front. Each one draws itself and decides alone whether it shows, so fitting one part can
 // never hide another: tests/engine-drawing.test.js checks that for the whole catalogue.
 const ENGINE_LAYERS = [
   drawCoolingPipes, drawRadiator, drawFan, drawWaterPump, drawOilCooler, drawSteam, drawExhaust, drawCatAndMuffler,
   drawWastegate, drawPuffs, drawTurbo, drawSupercharger, drawIntercooler, drawBlowOffValve, drawBlock, drawCylinders,
   drawIridiumPlugs, drawInjectors, drawCoilPacks, drawCrankcase, drawFlywheel, drawFuelRail, drawColdAirIntake, drawThrottleBodies, drawSolidMounts,
-  drawGearbox, drawThrottleBody, drawEcu, drawKnockSensor,
+  drawGearbox, drawThrottleBody, drawEcu, drawKnockSensor, drawWreck,
 ];
