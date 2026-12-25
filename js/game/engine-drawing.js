@@ -57,6 +57,31 @@ function metals(c, { L, fg, bw, xF, fr, tailY }) {
   };
 }
 
+// Which labels to paint, and where, so that no two lie over each other. `labels` are in screen pixels, `measure(text, size)`
+// gives a text's width and `unit` is the pixels one engine unit takes. A label that would cover another moves a line or two up
+// or down, or is left out. `avoid` holds [left, top, right, bottom] of thin parts no label may sit on: it slides off them
+// sideways. A small engine says less: cylinders by number alone, and no fine print.
+function placeLabels(labels, measure, unit, avoid = []) {
+  const taken = [], placed = [];
+  // first the ones that sit inside their part, then the cylinder numbers, so they stay in a row, then the parts'
+  const rank = l => l.size > 11 || l.text === 'ECU' ? 0 : /^CYL /.test(l.text) ? 1 : 2;
+  for (const l of [...labels].sort((a, b) => rank(a) - rank(b))) {
+    if (unit < 24 && l.size < 10 && rank(l) === 2) continue;
+    const text = rank(l) === 1 && S * unit < 44 ? l.text.slice(4) : l.text, size = Math.max(10, l.size);
+    const w = measure(text, size), h = size * 1.1, left = l.x - (l.align === 'center' ? w / 2 : l.align === 'right' ? w : 0);
+    // where it may start: at its own place, or just clear of one side of a part to avoid
+    const starts = [left, ...avoid.flatMap(a => [a[2] + 3, a[0] - 3 - w])].filter(at => Math.abs(at - left) <= w);
+    const hits = (box, t) => box[0] < t[2] && t[0] < box[2] && box[1] < t[3] && t[1] < box[3];
+    search: for (const lines of [0, -1, 1, -2, 2]) for (const at of starts) {
+      const y = l.y + lines * h, box = [at - 2, y - h / 2, at + w + 2, y + h / 2];
+      if (taken.some(t => hits(box, t)) || avoid.some(a => hits(box, a))) continue;
+      taken.push(box); placed.push({ ...l, text, size, y, x: l.x + at - left });
+      break search;
+    }
+  }
+  return placed;
+}
+
 // `now`: engine.conditions()
 function render2D(dt, now) {
   const L = run.parts;
@@ -93,14 +118,17 @@ function render2D(dt, now) {
 
   const labels = drawEngine(c, { engine, L, now, lay, px, motion: { ...motion, clock } });
 
-  // labels in screen space so they stay crisp
+  // labels in screen space so they stay crisp, each with a rim of background to stand out from the parts under it
   c.setTransform(1, 0, 0, 1, 0, 0);
-  c.textBaseline = 'middle';
-  for (const l of labels) {
-    const [sx, sy] = toScreen(l.x, l.y);
-    c.font = `${Math.round(l.size * DPR)}px ui-monospace, monospace`;
-    c.textAlign = l.align; c.fillStyle = l.color;
-    c.fillText(l.text, sx, sy);
+  c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 3 * DPR; c.strokeStyle = P.background;
+  const font = size => `${Math.round(size * DPR)}px ui-monospace, monospace`;
+  const onScreen = labels.map(l => { const [x, y] = toScreen(l.x, l.y); return { ...l, x: x / DPR, y: y / DPR }; });
+  const measure = (text, size) => { c.font = font(size); return c.measureText(text).width / DPR; };
+  const avoid = labels.avoid.map(([x0, y0, x1, y1]) => [...toScreen(x0, y0), ...toScreen(x1, y1)].map(v => v / DPR));
+  for (const l of placeLabels(onScreen, measure, scale / DPR, avoid)) {
+    c.font = font(l.size); c.textAlign = l.align; c.fillStyle = l.color;
+    c.strokeText(l.text, l.x * DPR, l.y * DPR);
+    c.fillText(l.text, l.x * DPR, l.y * DPR);
   }
 
   // blown or overheating banner
@@ -141,7 +169,7 @@ function drawEngine(c, { engine, L, now, lay, px, motion }) {
   const tube = (pts, col, w) => { poly(pts, mix(col, SHADE, 0.35), w); poly(pts, col, w * 0.66); poly(pts, mix(col, LIT, 0.4), w * 0.18); };
   const labels = [];
   let shift = { dx: 0, dy: 0 };                                      // of the bank being drawn
-  const label = (text, x, y, color = P.muted, size = 11, align = 'center') => labels.push({ text, x: x + shift.dx, y: y + shift.dy, color, size, align });
+  const label = (text, x, y, color = DIM, size = 11, align = 'center') => labels.push({ text, x: x + shift.dx, y: y + shift.dy, color, size, align });
   const rTop = -6.2, rBot = 1.0;                                      // the radiator
   const exCol = mix(fg, P.orange, 0.35 + heat * 0.5), pipeCol = mix(P.background, exCol, 0.6);
   const collY = -8.6, tailY = L.turbo ? -7.6 : collY;                 // the exhaust collector and the tailpipe
@@ -167,6 +195,13 @@ function drawEngine(c, { engine, L, now, lay, px, motion }) {
     if (!Array.isArray(group)) group(picture);
     else for (let b = banks.length - 1; b >= 0; b--) for (const layer of group) drawBank(layer, banks[b], b);
   }
+  // a V has thin runs between its banks that a label would be lost on: the far crankshaft's way down, the far collector's and
+  // the intake trunk
+  labels.avoid = banks.slice(1).flatMap(({ dx, dy }) => [
+    [end2 + dx - 0.15, dy, end2 + dx + 0.15, -1.6],
+    [xF - 0.2, collY + dy, xF + 0.2, tailY],
+    [-S / 2 - 0.25, PLENUM + dy, -S / 2 + 0.15, PLENUM],
+  ]);
   return labels;
 }
 
@@ -599,7 +634,7 @@ function drawCylinders({ c, px, strokeRect, circle, poly, label, L, now, fg, lin
     poly([[e, wrist], [pinX, pinY]], mix(P.background, fg, 0.2), 0.07);
     circle(pinX, pinY, 0.32, steel, fg, 1.2); circle(pinX, pinY, 0.19, fill2, fg, 1.5);
     circle(e, wrist, 0.18, steel, fg, 1.2); circle(e, wrist, 0.09, P.background, e ? P.yellow : fg, 1.5);
-    label(`CYL ${i + 1}`, bore, far ? 1.7 : 2.95, burn > 0.3 ? P.orange : P.muted);
+    label(`CYL ${i + 1}`, bore, far ? 1.7 : 2.95, burn > 0.3 ? P.orange : DIM);
     c.restore();
   }
   c.globalAlpha = 1;
@@ -665,7 +700,7 @@ function drawCrankcase({ c, px, label, L, rpm, line, metal, bank, far, end, n, x
     c.beginPath();
     for (let x = -S / 2 + 0.45; x <= end + S / 2 - 0.45; x += 0.1) c.lineTo(x, 1.9 + Math.sin(x * 3 + clock * 4) * 0.04 * Math.min(1, rpm / 800));
     c.strokeStyle = rgba(P.yellow, 0.7); c.lineWidth = px(1.5); c.stroke();
-    if (L.comp) label(`COMPRESSION ${compressionRatio(L)}`, end / 2, 2.15, P.muted, 9);
+    if (L.comp) label(`COMPRESSION ${compressionRatio(L)}`, end / 2, 2.15, DIM, 9);
   }
   if (far) label(`V${n}`, xF - bank.dx + 0.3, 2.4, P.accent, 13, 'left');
 }
@@ -686,7 +721,7 @@ function drawFlywheel({ c, px, circle, label, L, fg, metal, xF, fr, crankDeg }) 
     circle(xF + Math.cos(a) * fr * 0.6, Math.sin(a) * fr * 0.6, 0.2, P.background, rgba(fg, 0.6), 1);
   }
   circle(xF, 0, 0.3, fg);
-  label(L.fly ? `LIGHT FLYWHEEL LV ${L.fly}` : `FLYWHEEL${L.crank ? ' LV ' + L.crank : ''}`, xF, fr + 0.6, L.fly ? P.accent : P.muted);
+  label(L.fly ? `LIGHT FLYWHEEL LV ${L.fly}` : `FLYWHEEL${L.crank ? ' LV ' + L.crank : ''}`, xF, fr + 0.6, L.fly ? P.accent : DIM);
 }
 
 // along the head at the injectors' tops, behind the valve gear, coloured by the fuel in it
@@ -707,7 +742,7 @@ function drawColdAirIntake({ c, px, tube, label, L, fg }) {
   c.strokeStyle = rgba(fg, 0.45); c.lineWidth = px(1); c.beginPath();
   for (let i = 1; i < 3 + L.cai * 2; i++) { const t2 = i / (3 + L.cai * 2), xx = ax2 + 0.15 - 0.9 * t2, hh = 0.22 + 0.18 * t2; c.moveTo(xx, ay2 - hh); c.lineTo(xx, ay2 + hh); }
   c.stroke();
-  label(`COLD AIR LV ${L.cai}`, ax2 - 0.3, ay2 - 0.7, P.muted, 9);
+  label(`COLD AIR LV ${L.cai}`, ax2 - 0.3, ay2 - 0.7, DIM, 9);
 }
 
 // individual throttle bodies: one butterfly per cylinder, velocity stack trumpets on top. An explosion can leave the
@@ -729,8 +764,8 @@ function drawThrottleBodies({ c, px, note, L, throttle, fg, cyls, appear }) {
     c.beginPath(); const ta = Math.PI / 2 - throttle * Math.PI / 2.2; c.moveTo(tx - Math.cos(ta) * 0.22, iy2 - Math.sin(ta) * 0.22); c.lineTo(tx + Math.cos(ta) * 0.22, iy2 + Math.sin(ta) * 0.22); c.stroke();
   }
   c.globalAlpha = 1;
-  if (!L.itb) return note(`STACKS LV ${L.stack}`, -S / 2 - 1.15, -6.35, P.muted, 10, 'right');
-  note(L.stack ? `ITB + STACKS LV ${L.stack}` : 'ITB', RUNNER, iy2 - 0.5 - stackLen, throttle > 0.1 ? P.green : P.muted, 10);
+  if (!L.itb) return note(`STACKS LV ${L.stack}`, -S / 2 - 1.15, -6.35, DIM, 10, 'right');
+  note(L.stack ? `ITB + STACKS LV ${L.stack}` : 'ITB', -S / 2 - 0.45, iy2 - 0.5 - stackLen, throttle > 0.1 ? P.green : DIM, 10, 'right');
 }
 
 // blue blocks under the oil pan, buzzing with the engine
@@ -760,7 +795,7 @@ function drawGearbox({ c, px, circle, label, L, gearNo, fg, line, metal, xF, fr,
     }
     c.stroke();
   }
-  label(gearNo ? String(gearNo) : 'N', gx + gw / 2, 0.55, gearNo ? P.blue : P.muted, 16);
+  label(gearNo ? String(gearNo) : 'N', gx + gw / 2, 0.55, gearNo ? P.blue : DIM, 16);
   label(`${gearCount(L)}-SPEED`, gx + gw / 2, gh / 2 + 0.4, P.blue, 9);
   if (L.scg) label(L.dog ? 'DOG BOX' : 'STRAIGHT-CUT', gx + gw / 2, gh / 2 + 0.75, P.blue, 9);
 }
@@ -772,19 +807,19 @@ function drawThrottleBody({ c, px, label, L, throttle, fg }) {
   c.strokeStyle = mix(fg, P.green, throttle); c.lineWidth = px(2);
   c.beginPath(); c.arc(tx, ty, 0.3, 0, Math.PI * 2); c.fillStyle = P.background; c.fill(); c.stroke();
   c.beginPath(); const ta = Math.PI / 2 - throttle * Math.PI / 2.2; c.moveTo(tx - Math.cos(ta) * 0.3, ty - Math.sin(ta) * 0.3); c.lineTo(tx + Math.cos(ta) * 0.3, ty + Math.sin(ta) * 0.3); c.stroke();
-  label('THROTTLE', tx, ty - 0.6, throttle > 0.1 ? P.green : P.muted);
+  label('THROTTLE', tx, ty - 0.6, throttle > 0.1 ? P.green : DIM);
 }
 
 // a box up over the radiator: one lit lamp per map level, glowing red while it pulls power
 function drawEcu({ c, px, strokeRect, circle, label, L, derate, fg, fill2, xR }) {
   if (!L.ecu) return;
-  const ex = xR - 0.9, ey = -8.3, ew = 1.0, eh = 0.75, cutting = derate < 0.999;
+  const ex = xR - 1.25, ey = -8.3, ew = 1.0, eh = 0.75, cutting = derate < 0.999;
   c.strokeStyle = rgba(fg, 0.6); c.lineWidth = px(1); c.beginPath();
   for (let i = 0; i < 5; i++) { const x = ex + 0.15 + i * 0.175; c.moveTo(x, ey + eh); c.lineTo(x, ey + eh + 0.12); }
   c.stroke();
   strokeRect(ex, ey, ew, eh, fill2, cutting ? P.red : mix(fg, P.cyan, 0.4), 1.5);
   for (let i = 0; i < 3; i++) circle(ex + 0.25 + i * 0.25, ey + 0.5, 0.07, i < L.ecu ? (cutting ? P.red : P.cyan) : rgba(fg, 0.2));
-  label('ECU', ex + ew / 2, ey + 0.22, cutting ? P.red : P.muted, 9);
+  label('ECU', ex + ew / 2, ey + 0.22, cutting ? P.red : DIM, 9);
 }
 
 // screwed into the flywheel end of the block, listening: a wire up to the head, a lamp per level, and rings when it hears a ping
@@ -799,7 +834,7 @@ function drawKnockSensor({ c, px, strokeRect, circle, poly, label, L, now, fg, l
     c.beginPath(); c.arc(end2, y, 0.35 + 0.22 * i, Math.PI * 0.75, Math.PI * 1.25);
     c.strokeStyle = rgba(P.red, Math.min(1, now.knock) * (0.9 - 0.35 * i)); c.lineWidth = px(2); c.stroke();
   }
-  label('KNOCK SENSOR', end2 + 0.1, y + 0.42, hears ? P.red : P.muted, 9, 'left');
+  label('KNOCK SENSOR', end2 + 0.1, y + 0.42, hears ? P.red : DIM, 9, 'left');
 }
 
 // An exploded engine: scorched, a jagged hole in every cylinder, smoke, and for a moment the flash and the pieces flying out.

@@ -11,8 +11,8 @@ const STUBS = `const ACTIONS = {};
   const THREE = { MathUtils: { clamp: (x, lo, hi) => Math.max(lo, Math.min(hi, x)) } };
   Math.random = () => 0.5;`;
 const source = ['engine.js', 'upgrades.js', 'faults.js', 'colors.js', 'engine-drawing.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { drawEngine, pistonAt, DECK, valveLift, camOutline, camBase, boreWidth, SEAT, BUCKET, S, layout, cylinderAt, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX } =
-  vm.runInNewContext(`${STUBS}\n${source}\n;({ drawEngine, layout, cylinderAt, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX, pistonAt, DECK, valveLift, camOutline, camBase, boreWidth, SEAT, BUCKET, S })`);
+const { drawEngine, placeLabels, pistonAt, DECK, valveLift, camOutline, camBase, boreWidth, SEAT, BUCKET, S, layout, cylinderAt, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX } =
+  vm.runInNewContext(`${STUBS}\n${source}\n;({ drawEngine, layout, cylinderAt, createEngine, freshLevels, UPGRADES, isMaxed, excludedBy, rgba, PALETTE, floatGlow, FAULT_SHOWS_AT, FAULT_MAX, placeLabels, pistonAt, DECK, valveLift, camOutline, camBase, boreWidth, SEAT, BUCKET, S })`);
 
 // A canvas that notes each fill and stroke it is asked for, with the path, the transform and the style it had then. Paint nobody
 // could see, at zero opacity, is left out. What covers what is not checked: that needs real pixels, so a browser.
@@ -211,4 +211,49 @@ test('the piston never meets a valve, floating or not', () => {
 test('the gradients are made once a frame, however many cylinders share them', () => {
   const made = cyl => picture({ cyl, comp: 1 }, 100).gradients.length;
   assert.equal(made(8), made(1));
+});
+
+// a fixed-width font, and the labels of an engine with everything that fits on one, `unit` pixels to the engine unit
+const measure = (text, size) => text.length * size * 0.6;
+const EVERYTHING = { bore: 12, comp: 3, inj: 10, throttle: 1, cai: 3, itb: 1, stack: 3, race: 3, turbo: 8, wg: 3, bov: 1, hdr: 3, muf: 1, pipes: 1,
+  cat: 1, cam: 6, coils: 3, plugs: 3, gbox: 4, scg: 1, dog: 1, mounts: 1, rad: 40, fan: 20, oil: 12, pump: 12, ecu: 3, ksensor: 3, ic: 3 };
+function placed(cyl, unit) {
+  const labels = picture({ ...EVERYTHING, cyl }, 100).labels.map(l => ({ ...l, x: l.x * unit, y: l.y * unit }));
+  const avoid = picture({ ...EVERYTHING, cyl }, 100).labels.avoid.map(box => box.map(v => v * unit));
+  return { labels, avoid, shown: placeLabels(labels, measure, unit, avoid) };
+}
+const box = l => { const w = measure(l.text, l.size), x = l.x - (l.align === 'center' ? w / 2 : l.align === 'right' ? w : 0); return [x, l.y - l.size / 2, x + w, l.y + l.size / 2]; };
+
+test('no label lies over another, however small the engine, and a roomy one keeps them all', () => {
+  for (const cyl of [1, 8, 9, 16]) for (const unit of [12, 20, 30, 45, 90]) {
+    const { shown } = placed(cyl, unit);
+    for (const [k, a] of shown.entries()) for (const b of shown.slice(k + 1)) {
+      const [p, q] = [box(a), box(b)];
+      assert.ok(!(p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3]), `${a.text} over ${b.text}: ${cyl} cylinders at ${unit}px`);
+    }
+  }
+  for (const cyl of [1, 8, 16]) {
+    const { labels, shown } = placed(cyl, 90);
+    assert.equal(shown.length, labels.length, `${cyl} cylinders`);
+  }
+});
+
+test('a small engine says less, and numbers its cylinders without the word', () => {
+  const small = placed(8, 12).shown.map(l => l.text), big = placed(8, 45).shown.map(l => l.text);
+  assert.ok(small.length < big.length);
+  assert.ok(big.includes('CYL 1') && small.includes('1') && !small.includes('CYL 1'));
+  assert.ok(small.includes('TURBO LV 8'));
+});
+
+test('on a V no label sits on the far crankshaft or the intake trunk', () => {
+  for (const cyl of [9, 12, 16]) for (const unit of [18, 30, 60]) {
+    const { avoid, shown } = placed(cyl, unit);
+    assert.equal(avoid.length, 3);
+    for (const l of shown) for (const a of avoid) {
+      const p = box(l);
+      assert.ok(!(p[0] < a[2] && a[0] < p[2] && p[1] < a[3] && a[1] < p[3]), `${l.text}: ${cyl} cylinders at ${unit}px`);
+    }
+    assert.ok(shown.some(l => /SC|TURBO/.test(l.text)));
+  }
+  assert.equal(placed(8, 30).avoid.length, 0);
 });

@@ -9,6 +9,7 @@ function mix(a, b, t) {
 function rgba(hex, a) { const [r, g, b] = _rgb(hex); return `rgba(${r},${g},${b},${a})`; }
 const P = PALETTE;
 const LIGHT = P.mode === 'light';
+const DIM = mix(P.muted, P.foreground, 0.55);       // quiet text that can still be read
 
 // Metal in the light, which comes from the upper left: a gradient across a part from (x0, y0) to (x1, y1), all mixed from one
 // colour. "Lit" is the lighter end of the theme and "shade" the darker, whichever of the two is the background.
