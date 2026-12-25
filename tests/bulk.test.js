@@ -136,7 +136,7 @@ test('a batch that would cross the hot line shows the temperature it would settl
   const after = settleIdle(levelsUp(part('bore'), run.parts, levels).parts);
   assert.ok(after.overheats);
   assert.equal(figure.tone, 'cross');
-  assert.match(figure.text, new RegExp(`^→ ${Math.ceil(after.temp)} °C · \\+\\$[\\d.]+/s$`));
+  assert.match(figure.text, new RegExp(`^overheats ${Math.ceil(after.temp)}°, \\+\\$[\\d.]+/s$`));
   assert.notEqual(offer('bore', 1).figure.tone, 'cross');
 });
 

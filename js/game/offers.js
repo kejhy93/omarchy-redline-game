@@ -66,14 +66,15 @@ function shopOffers(run, engine, step = 1) {
 }
 
 // The figure that leads an open part's line, as { text, tone }: '+$1.2K/s · 40s' ('gain'), '+$1.2K/s overheats' ('hot')
-// or '-$3.00/s' ('loss'). When the levels would take idle over the hot line, the temperature it would settle at comes first:
-// '→ 111 °C · +$1.2K/s', or alone where there is no change in income to tell ('cross').
+// or '-$3.00/s' ('loss'). When the levels would take idle over the hot line, the warning and the temperature it would settle at
+// come first: 'overheats 111°, +$1.2K/s', or alone where there is no change in income to tell ('cross'). It is that terse so
+// that all of it fits on the narrowest row.
 function figureFor(part, parts, bonus, levels) {
   const change = payback(part, parts, bonus, levels);
   const crossing = !change || change.overheats ? crossingTemp(part, parts, levels) : null;
   const amount = change && `${change.gain < 0 ? '-' : '+'}$${fmt(Math.abs(change.gain))}/s`;
   // rounded up, so that it never reads as the hot line itself
-  if (crossing !== null) return { text: [`→ ${Math.ceil(crossing)} °C`, amount].filter(Boolean).join(' · '), tone: 'cross' };
+  if (crossing !== null) return { text: [`overheats ${Math.ceil(crossing)}°`, amount].filter(Boolean).join(', '), tone: 'cross' };
   if (!change) return null;
   if (change.gain < 0) return { text: amount, tone: 'loss' };
   if (change.overheats) return { text: `${amount} overheats`, tone: 'hot' };
