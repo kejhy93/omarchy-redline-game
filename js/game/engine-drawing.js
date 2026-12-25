@@ -6,6 +6,7 @@ const DECK = -4.5;                        // where the head sits on the block
 const PLENUM = -7.35;                     // the height of the intake plenum, over the cam cover
 // where each cylinder's intake runner and exhaust primary stand, from its centre line: between its cams and the next one's
 const RUNNER = -1.35, PRIMARY = 1.42;
+const BELT_X = -S / 2 - 0.55;             // the plane of the belts, at the front of the engine
 const CROWN = 0.93, SKIRT = 0.3;          // how far the piston reaches above and below its wrist pin
 
 // the moving bottom end at `phase` degrees of the 720° cycle, measured from the cylinder's own crank axis
@@ -231,6 +232,44 @@ function drawOilCooler({ c, px, strokeRect, poly, label, L, heat, fg, line, xR }
   for (let i = 1; i < rows; i++) { const x = xR - ow / 2 + ow * i / rows; c.moveTo(x, oy); c.lineTo(x, oy + oh); }
   c.stroke();
   label(`OIL COOLER LV ${L.oil}`, xR, oy + oh + 0.45);
+}
+
+// the path of a belt tight round `pulleys`, each [x, y, radius], listed clockwise on screen
+function beltPath(c, pulleys) {
+  const lean = pulleys.map(([x, y, r], i) => {                   // where the belt leaves each pulley for the next
+    const [x2, y2, r2] = pulleys[(i + 1) % pulleys.length];
+    return Math.atan2(y2 - y, x2 - x) - Math.acos((r - r2) / Math.hypot(x2 - x, y2 - y));
+  });
+  c.beginPath();
+  pulleys.forEach(([x, y, r], i) => c.arc(x, y, r, lean.at(i - 1), lean[i]));
+  c.closePath();
+}
+
+// a rubber belt whose teeth or ribs run `travel` units along, and its pulleys, each turned to its `angle`
+function drawBelt({ c, px, circle, fg, fill2 }, pulleys, angles, travel, width) {
+  beltPath(c, pulleys);
+  c.strokeStyle = mix(P.background, fg, 0.55); c.lineWidth = width; c.stroke();
+  c.setLineDash([0.07, 0.09]); c.lineDashOffset = -travel; c.strokeStyle = P.background; c.lineWidth = width * 0.4; c.stroke(); c.setLineDash([]);
+  pulleys.forEach(([x, y, r], i) => {
+    circle(x, y, r - width / 2, fill2, fg, 1.2);
+    c.strokeStyle = fg; c.lineWidth = px(1.2); c.beginPath();
+    for (let k = 0; k < 3; k++) { const a = angles[i] + k * Math.PI * 2 / 3; c.moveTo(x, y); c.lineTo(x + Math.cos(a) * (r - width / 2), y + Math.sin(a) * (r - width / 2)); }
+    c.stroke();
+    circle(x, y, 0.07, fg);
+  });
+}
+
+// the crank drives the camshafts at half its speed, by a pulley twice the size
+function drawTimingBelt(picture) {
+  const { poly, L, fg, crankDeg } = picture, turn = crankDeg * Math.PI / 180, camY = BUCKET - camBase(L);
+  poly([[BELT_X, camY], [-S / 2 + 0.2, camY]], mix(P.background, fg, 0.55), 0.12);           // the camshaft's nose
+  drawBelt(picture, [[BELT_X, camY, 0.48], [BELT_X, 0, 0.26]], [turn / 2, turn], turn * 0.26, 0.11);
+}
+
+// the other belt on the crank: it turns the alternator and the water pump
+function drawAccessoryBelt(picture) {
+  const turn = picture.crankDeg * Math.PI / 180, pumpTurn = picture.flow * 2.2;
+  drawBelt(picture, [[BELT_X - 0.7, -0.85, 0.3], [BELT_X, 0, 0.34], [BELT_X - 0.55, 0.6, 0.24]], [turn * 1.4, turn, pumpTurn], turn * 0.34, 0.08);
 }
 
 // when it boils
@@ -576,7 +615,7 @@ function drawCoilPacks({ c, px, strokeRect, note, L, fill2, cyls, appear }) {
     c.stroke();
   }
   c.globalAlpha = 1;
-  note('COILS', -S / 2 - 0.15, -6.6, P.yellow, 9, 'right');
+  note('COILS', -S / 2 - 1.15, -6.7, P.yellow, 9, 'right');
 }
 
 // one per cylinder, angled into the intake side of its head: fatter with every level, spraying on the intake stroke
@@ -637,8 +676,8 @@ function drawFlywheel({ c, px, circle, label, L, fg, fill2, xF, fr, crankDeg }) 
 function drawFuelRail({ poly, note, L, fg, end }) {
   if (!L.race) return;
   const fuelCol = [fg, P.yellow, P.green, P.blue][L.race];
-  poly([[-S / 2 - 0.05, -5.95], [end + S / 2 - 0.5, -5.95]], rgba(fuelCol, 0.85), 0.11);
-  note(FUEL_TYPES[L.race].toUpperCase(), -S / 2 - 0.15, -5.95, fuelCol, 9, 'right');
+  poly([[-S / 2 - 1.05, -5.95], [end + S / 2 - 0.5, -5.95]], rgba(fuelCol, 0.85), 0.11);
+  note(FUEL_TYPES[L.race].toUpperCase(), -S / 2 - 1.15, -5.95, fuelCol, 9, 'right');
 }
 
 // a cone filter out past the block, piped to the throttle and on into the plenum
@@ -673,7 +712,7 @@ function drawThrottleBodies({ c, px, note, L, throttle, fg, cyls, appear }) {
     c.beginPath(); const ta = Math.PI / 2 - throttle * Math.PI / 2.2; c.moveTo(tx - Math.cos(ta) * 0.22, iy2 - Math.sin(ta) * 0.22); c.lineTo(tx + Math.cos(ta) * 0.22, iy2 + Math.sin(ta) * 0.22); c.stroke();
   }
   c.globalAlpha = 1;
-  if (!L.itb) return note(`STACKS LV ${L.stack}`, -S / 2 - 0.15, -6.35, P.muted, 10, 'right');
+  if (!L.itb) return note(`STACKS LV ${L.stack}`, -S / 2 - 1.15, -6.35, P.muted, 10, 'right');
   note(L.stack ? `ITB + STACKS LV ${L.stack}` : 'ITB', RUNNER, iy2 - 0.5 - stackLen, throttle > 0.1 ? P.green : P.muted, 10);
 }
 
@@ -785,9 +824,10 @@ function drawWreck({ c, px, circle, now, n, fg, debris, smoke, sinceBlast }) {
 // Everything on the engine, back to front; the layers in an inner list make up a bank, and are drawn once for each. Each one draws itself and decides alone whether it shows, so fitting one part can
 // never hide another: tests/engine-drawing.test.js checks that for the whole catalogue.
 const ENGINE_LAYERS = [
-  drawCoolingPipes, drawFarCrankshaft, drawRadiator, drawFan, drawWaterPump, drawOilCooler, drawSteam, drawSupercharger, drawIntercooler, drawInductionTrunk,
+  drawCoolingPipes, drawFarCrankshaft, drawRadiator, drawFan, drawOilCooler, drawSteam, drawSupercharger, drawIntercooler, drawInductionTrunk,
   [drawBlock, drawHead, drawFuelRail, drawCrankshaft, drawCylinders, drawIridiumPlugs, drawInjectors, drawCoilPacks, drawManifold,
     drawIntakeManifold, drawCrankcase, drawThrottleBodies],
+  drawWaterPump, drawAccessoryBelt, [drawTimingBelt],
   drawTailpipe, drawCatAndMuffler, drawWastegate, drawPuffs, drawTurbo, drawBlowOffValve,
   drawFlywheel, drawColdAirIntake, drawSolidMounts,
   drawGearbox, drawThrottleBody, drawEcu, drawKnockSensor, drawWreck,
