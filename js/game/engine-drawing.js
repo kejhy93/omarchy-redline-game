@@ -4,7 +4,7 @@
 const S = 3.2, R = 0.75, ROD = 2.6;
 const BANK_RISE = 11.6;              // how far above the near bank a V engine's far bank is drawn
 // The banks of an engine: which cylinders each holds, and where it sits. Up to INLINE_MAX there is one row; past it a V,
-// drawn as the same row twice: the odd cylinders behind, higher up and half a spacing along, as their crank throws are.
+// drawn as the same row twice: the even-numbered cylinders (CYL 2, 4, ...) behind, higher up and half a spacing along, as their crank throws are.
 function banksOf(n) {
   const count = n > INLINE_MAX ? 2 : 1;
   return Array.from({ length: count }, (_, b) => ({
@@ -21,7 +21,8 @@ const layout = L => {
   const n = L.cyl, banks = banksOf(n), row = banks[0].cyls.length, vee = banks.length > 1;
   const fanR = L.fan ? Math.min(2.1, 1.5 + 0.03 * L.fan) : 0;
   const xR = -S / 2 - 2.9, xF = (row - 1) * S + S / 2 + 2.0 + (vee ? S / 2 : 0);   // the far bank sticks out half a spacing
-  return { n, xR, xF, fanR, left: xR - 1 - (fanR ? fanR * 2 + 0.3 : 0.4), right: xF + (L.gbox ? 4.3 : 3.4), top: -8.6 - (vee ? BANK_RISE : 0), bottom: 3.3 };
+  const coldX = Math.min(xR - 3.2, xR - 1.45 - fanR * 2);   // a far bank's cold pipe runs left of the fan and the labels
+  return { n, xR, xF, fanR, coldX, left: vee ? coldX - 0.3 : xR - 1 - (fanR ? fanR * 2 + 0.3 : 0.4), right: xF + (L.gbox ? 4.3 : 3.4), top: -8.6 - (vee ? BANK_RISE : 0), bottom: 3.3 };
 };
 
 // `now`: engine.conditions()
@@ -94,7 +95,7 @@ function drawEngine(c, { engine, L, now, lay, px, motion }) {
   const fg = P.foreground, line = mix(fg, P.red, Math.max(0, heat - 0.35) * 1.4);
   const fill = mix(P.background, fg, LIGHT ? 0.07 : 0.08), fill2 = mix(P.background, fg, LIGHT ? 0.13 : 0.15);
   const coolHot = mix(P.cyan, P.red, heat), coolCold = mix(P.cyan, P.red, heat * 0.45);
-  const n = L.cyl, banks = banksOf(n), end = (banks[0].cyls.length - 1) * S, { xR, xF, fanR } = lay;
+  const n = L.cyl, banks = banksOf(n), end = (banks[0].cyls.length - 1) * S, { xR, xF, fanR, coldX } = lay;
   const bw = 1.9 * (1 + Math.min(0.24, 0.012 * L.bore));
   const strokeRect = (x, y, w, h, f, s, lw = 2) => { if (f) { c.fillStyle = f; c.fillRect(x, y, w, h); } if (s) { c.strokeStyle = s; c.lineWidth = px(lw); c.strokeRect(x, y, w, h); } };
   const circle = (x, y, r, f, s, lw = 2) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); if (f) { c.fillStyle = f; c.fill(); } if (s) { c.strokeStyle = s; c.lineWidth = px(lw); c.stroke(); } };
@@ -115,7 +116,7 @@ function drawEngine(c, { engine, L, now, lay, px, motion }) {
   const order = FIRING_ORDERS[n - 1];
   const phaseOf = i => (((crankDeg - order.indexOf(i) * 720 / n) % 720) + 720) % 720;            // cylinder i in its 720° cycle
   const picture = { ...motion, c, px, strokeRect, circle, poly, label, L, now, throttle, derate, gearNo, rpm, heat, fg, line, fill, fill2,
-    coolHot, coolCold, n, banks, end, end2, xR, xF, fanR, bw, rTop, rBot, exCol, pipeCol, collY, tailY, fr, phaseOf };
+    coolHot, coolCold, n, banks, end, end2, xR, xF, fanR, coldX, bw, rTop, rBot, exCol, pipeCol, collY, tailY, fr, phaseOf };
   // A bank layer draws one row of cylinders from x = 0, so it is drawn once for every bank, each moved to its place. What it
   // says about the whole engine goes through `note`, which only the near bank writes.
   const drawBank = (layer, bank, b) => {
@@ -134,19 +135,25 @@ function drawEngine(c, { engine, L, now, lay, px, motion }) {
 }
 
 // the cooling loop's pipes, behind everything
-function drawCoolingPipes({ poly, fg, banks, coolHot, coolCold, xR }) {
+function drawCoolingPipes({ poly, fg, banks, coolHot, coolCold, xR, coldX }) {
   const hotPipe = [[-S / 2, -5.0], [xR + 1.4, -5.0], [xR + 1.4, -5.8], [xR + 0.8, -5.8]];
   const coldPipe = [[xR + 0.8, 0.6], [-S / 2 - 0.45, 0.6], [-S / 2 - 0.45, -1.8], [-S / 2, -1.8]];
   const pipes = [[hotPipe, coolHot], [coldPipe, coolCold]];
-  // the far bank of a V taps into the same two
+  // the far bank of a V has its own two into the radiator's tanks, round the outside of the labels
   for (const { dx, dy } of banks.slice(1)) pipes.unshift(
-    [[[dx - S / 2, dy - 5.0], [xR + 1.4, dy - 5.0], [xR + 1.4, -5.0]], coolHot],
-    [[[-S / 2 - 0.45, -1.8], [-S / 2 - 0.45, dy - 1.8], [dx - S / 2, dy - 1.8]], coolCold]);
+    [[[dx - S / 2, dy - 5.0], [xR - 2.7, dy - 5.0], [xR - 2.7, -5.85], [xR - 0.8, -5.85]], coolHot],
+    [[[xR - 0.8, 0.6], [coldX, 0.6], [coldX, dy - 1.8], [dx - S / 2, dy - 1.8]], coolCold]);
   for (const [pts, col] of pipes) {
     poly(pts, mix(P.background, fg, 0.25), 0.42);
     poly(pts, mix(P.background, col, 0.45), 0.3);
     poly(pts, col, 0.14, [0.22, 0.3]);
   }
+}
+
+// from the far bank of a V down to the flywheel: behind everything, and dropping short of the chargers and the wastegate
+function drawFarCrankshaft({ poly, fg, banks, end2, xF }) {
+  for (const { dx, dy, cyls } of banks.slice(1))
+    poly([[cyls.at(-1).x + S / 2 + dx, dy], [end2 + dx, dy], [end2 + dx, -1.6], [xF, 0]], mix(fg, P.background, 0.2), 0.18);
 }
 
 // the heat exchanger: more core rows with every level
@@ -492,8 +499,8 @@ function drawInjectors({ c, poly, L, fg, cyls, phaseOf, appear }) {
   c.globalAlpha = 1;
 }
 
-// cam cover and crankcase, and under the near bank the oil pan. Each bank's crankshaft runs on to the flywheel, where a
-// V's two come together.
+// cam cover and crankcase, and under the near bank the oil pan. The near bank's crankshaft runs on to the flywheel, where
+// drawFarCrankshaft brings a V's other one.
 function drawCrankcase({ c, px, poly, label, L, rpm, fg, line, bank, far, end, n, xF, clock }) {
   // cam cover and camshaft line
   c.strokeStyle = line; c.lineWidth = px(2); c.beginPath();
@@ -509,7 +516,7 @@ function drawCrankcase({ c, px, poly, label, L, rpm, fg, line, bank, far, end, n
     if (L.comp) label(`COMPRESSION ${compressionRatio(L)}`, end / 2, 2.15, P.muted, 9);
   }
   // crankshaft main line through to the flywheel
-  poly([[-S / 2 - 0.25, 0], ...(far ? [[end + S / 2, 0]] : []), [xF - bank.dx, -bank.dy]], mix(fg, P.background, 0.2), 0.18);
+  poly([[-S / 2 - 0.25, 0], [far ? end + S / 2 : xF, 0]], mix(fg, P.background, 0.2), 0.18);
   if (far) label(`V${n}`, xF - bank.dx + 0.3, 2.4, P.accent, 13, 'left');
 }
 
@@ -684,7 +691,7 @@ function drawWreck({ c, px, circle, now, n, fg, debris, smoke, sinceBlast }) {
 // Everything on the engine, back to front; the layers in an inner list make up a bank, and are drawn once for each. Each one draws itself and decides alone whether it shows, so fitting one part can
 // never hide another: tests/engine-drawing.test.js checks that for the whole catalogue.
 const ENGINE_LAYERS = [
-  drawCoolingPipes, drawRadiator, drawFan, drawWaterPump, drawOilCooler, drawSteam, [drawManifold], drawTailpipe, drawCatAndMuffler,
+  drawCoolingPipes, drawFarCrankshaft, drawRadiator, drawFan, drawWaterPump, drawOilCooler, drawSteam, [drawManifold], drawTailpipe, drawCatAndMuffler,
   drawWastegate, drawPuffs, drawTurbo, drawSupercharger, drawIntercooler, drawBlowOffValve,
   [drawBlock, drawCylinders, drawIridiumPlugs, drawInjectors, drawCoilPacks, drawCrankcase, drawFuelRail, drawThrottleBodies],
   drawFlywheel, drawColdAirIntake, drawSolidMounts,

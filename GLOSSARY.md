@@ -13,7 +13,7 @@ Something the player buys and fits to the engine, at a level. The fitted parts d
 _Avoid_: Upgrade, item
 
 **Bank**:
-One row of cylinders. Up to eight make a single bank; more are a V of two, the odd-numbered cylinders in the far one.
+One row of cylinders. Up to eight make a single bank; more are a V of two, the even-numbered cylinders in the far one.
 
 **Effect**:
 What one level of a part changes, as a number the player is told: +6% torque, -4% heat.
