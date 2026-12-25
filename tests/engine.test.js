@@ -6,7 +6,7 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 
 // the game's files are plain scripts sharing one scope, so load the two needed into one and take out the names under test
 const source = ['engine.js', 'upgrades.js', 'faults.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { createEngine, freshLevels, stats, hotLine } = vm.runInNewContext(`${source}\n;({ createEngine, freshLevels, stats, hotLine })`);
+const { createEngine, freshLevels, stats, hotLine, wearRate } = vm.runInNewContext(`${source}\n;({ createEngine, freshLevels, stats, hotLine, wearRate })`);
 
 const STEP = 1 / 120;
 const COOLED = { rad: 40, fan: 30, pump: 30, oil: 30 };
@@ -230,4 +230,28 @@ test('starting again forgets the last run completely', () => {
   const readings = engine => Object.fromEntries(Object.entries(engine).filter(([, value]) => typeof value !== 'function'));
   assert.deepEqual(readings(used), readings(fresh));
   assert.deepEqual({ ...used.conditions(parts) }, { ...fresh.conditions(parts) });
+});
+
+test('wear starts at the hot line, wherever the fuel puts it, and speeds up with the heat', () => {
+  const stock = build({}), minutes = temp => 1 / wearRate(stock, temp) / 60;
+  assert.equal(wearRate(stock, 105), 0);
+  assert.equal(wearRate(stock, 60), 0);
+  assert.ok(Math.abs(minutes(110) - 10) < 0.01 && Math.abs(minutes(130) - 0.4) < 0.01, `${minutes(110)} and ${minutes(130)} min`);
+  assert.equal(wearRate(build({ race: 2 }), 111), 0);
+});
+
+test('a blown engine stands still, earns nothing and cools down, until it is started again', () => {
+  const parts = build({ throttle: 1, crank: 4, bore: 10, spark: 5, comp: 3 }), engine = started(parts);
+  run(engine, parts, 40, { rev: true });
+  const hot = engine.temp;
+  assert.ok(hot > 90);
+  engine.blowUp();
+  const events = run(engine, parts, 10, { rev: true }, e => assert.deepEqual([e.rpm, e.power, e.torque, e.gear, e.throttle, e.cranking], [0, 0, 0, 0, 0, false]));
+  assert.deepEqual(events, []);
+  assert.ok(engine.temp < hot && engine.temp > 20);
+  const { turning, knock, valveFloat, misfire } = engine.conditions(parts);
+  assert.deepEqual([turning, knock, valveFloat, misfire], [false, 0, 0, 0]);
+  engine.start(parts, { temp: engine.temp });
+  run(engine, parts, 10);
+  assert.ok(!engine.cranking && engine.rpm > 200 && engine.power > 0);      // hot and uncooled, so the ECU holds it low
 });

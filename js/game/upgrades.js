@@ -4,7 +4,7 @@
 // THE GAME — an idle engine. Everything visible is drawn flat, blueprint-style, on a 2D canvas that
 // fills the window as one textured plane; the shop and money are HTML.
 //   Power = torque × RPM. Dollars flow from power. Heat flows from power too, and the cooling loop
-//   (radiator, fan, pump) carries it away; past 105 °C the ECU pulls RPM until it cools.
+//   (radiator, fan, pump) carries it away; past 105 °C the ECU pulls RPM until it cools, and the engine wears.
 // =============================================================================
 
 const FIRING_ORDERS = [[0], [0, 1], [0, 2, 1], [0, 2, 3, 1], [0, 1, 3, 4, 2], [0, 4, 2, 5, 1, 3], [0, 2, 4, 6, 1, 3, 5], [0, 5, 1, 4, 7, 2, 6, 3]];

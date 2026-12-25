@@ -1,7 +1,7 @@
 'use strict';
 
 // ---- faults: what goes wrong when the build outgrows the engine ----------------------------------
-// A fault takes a share of the torque for as long as something strains the engine: nothing wears out, and a stock engine has
+// A fault takes a share of the torque for as long as something strains the engine: it leaves no wear behind, and a stock engine has
 // none. Each has parts that ease it (`fixes` in the parts catalogue), and the shop keeps those back until the fault has shown
 // up in the run. Uses the parts catalogue (upgrades.js) and turboPush() (engine.js). Runs without a browser: see
 // tests/faults.test.js.

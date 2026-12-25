@@ -143,3 +143,17 @@ test('a firing is settled at its spark, however the misfires change while it bur
     for (const [cycle, answers] of cycles) assert.equal(answers.size, 1, `cycle ${cycle}, spark ${spark}`);
   }
 });
+
+test('an explosion throws pieces out of every cylinder, then keeps smoking until the next start', () => {
+  const parts = build({ cyl: 3 }), motion = started(parts, Math.random), dead = { turning: false, exploded: true };
+  assert.equal(motion.sinceBlast, null);
+  motion.explode(parts);
+  assert.deepEqual([...new Set(motion.debris.map(p => p.cylinder))], [0, 1, 2]);
+  play(motion, parts, 4, dead);
+  assert.equal(motion.debris.length, 0);
+  assert.ok(motion.smoke.length > 0 && Math.abs(motion.sinceBlast - 4) < 0.01);
+  motion.start(parts);
+  assert.deepEqual([motion.smoke.length, motion.sinceBlast], [0, null]);
+  play(motion, parts, 4, dead);                                   // a save of a blown engine: smoke, but no blast
+  assert.ok(motion.smoke.length > 0 && motion.sinceBlast === null);
+});

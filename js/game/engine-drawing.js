@@ -55,8 +55,13 @@ function render2D(dt, now) {
     c.fillText(l.text, sx, sy);
   }
 
-  // overheat banner
-  if (now.overheating && Math.floor(clock * 2.5) % 2 === 0) {
+  // blown or overheating banner
+  if (now.exploded) {
+    const [sx] = toScreen((vl + vr) / 2, 0);
+    c.font = `bold ${Math.round(20 * DPR)}px ui-monospace, monospace`;
+    c.textAlign = 'center'; c.fillStyle = P.red;
+    c.fillText(`ENGINE BLOWN · REPAIR IT WITH ${REPAIR_KEY}`, sx, (ay - 6) * DPR);
+  } else if (now.overheating && Math.floor(clock * 2.5) % 2 === 0) {
     const [sx] = toScreen((vl + vr) / 2, 0);
     c.font = `bold ${Math.round(20 * DPR)}px ui-monospace, monospace`;
     c.textAlign = 'center'; c.fillStyle = P.red;
@@ -67,7 +72,7 @@ function render2D(dt, now) {
 }
 
 // Draws the engine on `c`, already scaled to the engine's own units (`px` turns screen pixels into them). `motion` holds what the
-// animation has reached: crankDeg, flow, fanAngle, turboAngle, clock, puffs, steam, appear, misses. Returns the labels to paint over it.
+// animation has reached: crankDeg, flow, fanAngle, turboAngle, clock, puffs, steam, debris, smoke, sinceBlast, appear, misses. Returns the labels to paint over it.
 function drawEngine(c, { engine, L, now, lay, px, motion }) {
   const { rpm, temp, throttle, derate, gear: gearNo } = engine, { crankDeg, flow } = motion;
   const heat = THREE.MathUtils.clamp((temp - 50) / 70, 0, 1);
@@ -283,8 +288,10 @@ function drawIntercooler({ c, px, strokeRect, poly, label, L, fg, xF, tailY, end
   if (!L.ic) return;
   const ix = xF + 0.9, iy = -5.7, iw = 1.7, ih = 1.3;
   const charge = mix(P.magenta, P.cyan, 0.6);
-  poly(L.sc ? [[xF + 0.55, -3.8], [xF + 0.7, -3.8], [xF + 0.7, iy + 0.3], [ix, iy + 0.3]] : [[xF + 0.55, tailY + 0.5], [xF + 0.55, iy + 0.3], [ix, iy + 0.3]], mix(P.background, P.magenta, 0.55), 0.22);
-  poly([[ix, iy + ih - 0.3], [end2 + 0.1, iy + ih - 0.3]], mix(P.background, charge, 0.55), 0.22);
+  if (L.sc || L.turbo) {             // an explosion can take the charger and leave the intercooler
+    poly(L.sc ? [[xF + 0.55, -3.8], [xF + 0.7, -3.8], [xF + 0.7, iy + 0.3], [ix, iy + 0.3]] : [[xF + 0.55, tailY + 0.5], [xF + 0.55, iy + 0.3], [ix, iy + 0.3]], mix(P.background, P.magenta, 0.55), 0.22);
+    poly([[ix, iy + ih - 0.3], [end2 + 0.1, iy + ih - 0.3]], mix(P.background, charge, 0.55), 0.22);
+  }
   const g = c.createLinearGradient(ix, 0, ix + iw, 0);
   g.addColorStop(0, rgba(P.magenta, 0.25)); g.addColorStop(1, rgba(P.cyan, 0.25));
   strokeRect(ix, iy, iw, ih, g, mix(fg, P.cyan, 0.4), 1.5);
@@ -507,23 +514,26 @@ function drawColdAirIntake({ c, px, poly, label, L, fg }) {
   label(`COLD AIR LV ${L.cai}`, ax2 - 0.3, ay2 - 0.7, P.muted, 9);
 }
 
-// individual throttle bodies: one butterfly per cylinder, velocity stack trumpets on top
+// individual throttle bodies: one butterfly per cylinder, velocity stack trumpets on top. An explosion can leave the
+// trumpets without the bodies, and they still add torque, so they show alone: on the cam cover, clear of a single throttle body.
 function drawThrottleBodies({ c, px, label, L, throttle, fg, n, appear }) {
-  if (!L.itb) return;
-  const stackLen = L.stack ? 0.2 + 0.15 * L.stack : 0, iy2 = -7.6;
+  if (!L.itb && !L.stack) return;
+  const stackLen = L.stack ? 0.2 + 0.15 * L.stack : 0, iy2 = L.itb ? -7.6 : -6.83;
   for (let i = 0; i < n; i++) {
     c.globalAlpha = appear[i];
-    const tx = i * S - 0.75;
+    const tx = i * S - (L.itb ? 0.75 : 0.3);
     if (stackLen) {
       c.beginPath(); c.moveTo(tx - 0.2, iy2 - 0.22); c.quadraticCurveTo(tx - 0.2, iy2 - 0.22 - stackLen, tx - 0.36, iy2 - 0.28 - stackLen);
       c.moveTo(tx + 0.2, iy2 - 0.22); c.quadraticCurveTo(tx + 0.2, iy2 - 0.22 - stackLen, tx + 0.36, iy2 - 0.28 - stackLen);
       c.strokeStyle = mix(fg, P.orange, 0.5); c.lineWidth = px(2); c.stroke();
     }
+    if (!L.itb) continue;
     c.strokeStyle = mix(fg, P.green, throttle); c.lineWidth = px(2);
     c.beginPath(); c.arc(tx, iy2, 0.22, 0, Math.PI * 2); c.stroke();
     c.beginPath(); const ta = Math.PI / 2 - throttle * Math.PI / 2.2; c.moveTo(tx - Math.cos(ta) * 0.22, iy2 - Math.sin(ta) * 0.22); c.lineTo(tx + Math.cos(ta) * 0.22, iy2 + Math.sin(ta) * 0.22); c.stroke();
   }
   c.globalAlpha = 1;
+  if (!L.itb) return label(`STACKS LV ${L.stack}`, -S / 2 - 0.15, -6.35, P.muted, 10, 'right');
   label(L.stack ? `ITB + STACKS LV ${L.stack}` : 'ITB', -0.75, iy2 - 0.5 - stackLen, throttle > 0.1 ? P.green : P.muted, 10);
 }
 
@@ -596,11 +606,45 @@ function drawKnockSensor({ c, px, strokeRect, circle, poly, label, L, now, fg, l
   label('KNOCK SENSOR', end2 + 0.1, y + 0.42, hears ? P.red : P.muted, 9, 'left');
 }
 
+// An exploded engine: scorched, a jagged hole in every cylinder, smoke, and for a moment the flash and the pieces flying out.
+function drawWreck({ c, px, circle, now, n, fg, debris, smoke, sinceBlast }) {
+  if (!now.exploded) return;
+  for (let i = 0; i < n; i++) {
+    const x = i * S, y = -3.2;
+    c.fillStyle = rgba(P.background, 0.55); c.fillRect(x - S / 2, -6.2, S, 7.4);
+    c.beginPath();
+    for (let j = 0; j < 14; j++) {                                     // the same ragged edge every frame
+      const a = j * Math.PI / 7, r = j % 2 ? 0.55 + 0.12 * ((i + j) % 3) : 1.05 + 0.18 * ((i * 2 + j) % 4);
+      c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 1.2);
+    }
+    c.closePath();
+    c.fillStyle = P.background; c.fill(); c.strokeStyle = P.red; c.lineWidth = px(2.5); c.stroke();
+    c.strokeStyle = rgba(P.red, 0.7); c.lineWidth = px(1.5); c.beginPath();
+    for (const [dx, dy] of [[-1.35, -2.1], [1.3, -1.7], [1.4, 1.9], [-1.25, 2.3]]) {   // cracks running out of the hole
+      c.moveTo(x + dx * 0.5, y + dy * 0.5); c.lineTo(x + dx * 0.8, y + dy * 0.6); c.lineTo(x + dx * 0.85, y + dy * 0.85); c.lineTo(x + dx, y + dy);
+    }
+    c.stroke();
+  }
+  for (const p of smoke) circle(p.cylinder * S + p.x, -3.6 + p.y, 0.25 + p.life * 0.4, rgba(LIGHT ? P.muted : fg, 0.22 * (1 - p.life / p.max)));
+  if (sinceBlast === null) return;                                       // it blew in an earlier visit
+  const flash = 1 - sinceBlast / 0.7;
+  if (flash > 0) for (let i = 0; i < n; i++) {
+    circle(i * S, -3.2, 1 + sinceBlast * 6, rgba(P.orange, 0.6 * flash));
+    circle(i * S, -3.2, 0.6 + sinceBlast * 3.5, rgba(P.yellow, 0.8 * flash));
+  }
+  for (const p of debris) {
+    const x = p.cylinder * S + p.x, y = -3.2 + p.y;
+    c.beginPath();
+    for (const a of [0, 2, 3.6]) c.lineTo(x + Math.cos(p.angle + a) * p.size, y + Math.sin(p.angle + a) * p.size);
+    c.closePath(); c.fillStyle = rgba(p.size > 0.22 ? P.orange : fg, Math.min(1, 2 * (1 - p.life / p.max))); c.fill();
+  }
+}
+
 // Everything on the engine, back to front. Each one draws itself and decides alone whether it shows, so fitting one part can
 // never hide another: tests/engine-drawing.test.js checks that for the whole catalogue.
 const ENGINE_LAYERS = [
   drawCoolingPipes, drawRadiator, drawFan, drawWaterPump, drawOilCooler, drawSteam, drawExhaust, drawCatAndMuffler,
   drawWastegate, drawPuffs, drawTurbo, drawSupercharger, drawIntercooler, drawBlowOffValve, drawBlock, drawCylinders,
   drawIridiumPlugs, drawInjectors, drawCoilPacks, drawCrankcase, drawFlywheel, drawFuelRail, drawColdAirIntake, drawThrottleBodies, drawSolidMounts,
-  drawGearbox, drawThrottleBody, drawEcu, drawKnockSensor,
+  drawGearbox, drawThrottleBody, drawEcu, drawKnockSensor, drawWreck,
 ];

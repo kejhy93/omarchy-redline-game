@@ -63,3 +63,13 @@ test('a new run forgets the notices of the last one', () => {
   wait(2.7);
   assert.equal(showing(), null);
 });
+
+test('forgetting one kind of notice leaves the others, waiting or cut short', () => {
+  const { notify, forgetNotices, toast, wait, showing } = page();
+  notify('worn', 'wear'); notify('new in the shop'); notify('more worn', 'wear'); wait(0.1);
+  forgetNotices('wear'); toast('Repaired');                 // the first warning is on show
+  wait(2.7); assert.equal(showing(), 'new in the shop');
+  forgetNotices('wear'); toast('Every part lost a level');  // now another kind is, and it comes back
+  wait(2.7); assert.equal(showing(), 'new in the shop');
+  wait(2.7); assert.equal(showing(), null);
+});

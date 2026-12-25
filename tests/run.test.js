@@ -109,3 +109,44 @@ test('a save from before a part existed still loads', () => {
   assert.equal(run.parts.bore, 3);
   assert.equal(run.parts.gbox, 0);
 });
+
+test('wear builds up, survives a reload and only a repair takes it away', () => {
+  const { run, store } = runWith({ money: 1000, L: { bore: 3 } });
+  assert.deepEqual([run.wear, run.exploded, run.repairCost], [0, false, 0]);
+  assert.equal(run.wearDown(0.4), false);
+  assert.equal(run.repairCost, 300);                              // 40% of three quarters of the money
+  run.save();
+  const next = createRun(store);
+  assert.equal(next.wear, 0.4);
+  assert.equal(next.repair(), 300);
+  assert.deepEqual([next.wear, next.money, next.earned, next.parts.bore], [0, 700, 0, 3]);
+});
+
+test('an explosion costs every part one level, once, and never the last cylinder', () => {
+  const { run, store } = runWith({ money: 100, earned: 500, L: { cyl: 3, bore: 5, throttle: 1 } });
+  assert.equal(run.wearDown(2), true);
+  assert.equal(run.wearDown(2), false);                           // it is already dead
+  assert.deepEqual([run.parts.cyl, run.parts.bore, run.parts.throttle, run.parts.rad], [2, 4, 0, 0]);
+  assert.deepEqual([run.wear, run.exploded, run.money, run.earned, run.repairCost], [1, true, 100, 500, 75]);
+  run.save();
+  assert.equal(createRun(store).exploded, true);
+  run.repair();
+  assert.deepEqual([run.exploded, run.money, run.parts.cyl], [false, 25, 2]);
+  const last = runWith({ L: { cyl: 1 } }).run;
+  last.wearDown(1);
+  assert.equal(last.parts.cyl, 1);
+  assert.equal(last.repair(), 0);                                 // no money: free, so nobody gets stuck
+  assert.equal(last.exploded, false);
+});
+
+test('a rebuild and a wipe both start with an unworn engine', () => {
+  for (const start of [run => run.rebuild(), run => run.wipe()]) {
+    const { run, store } = runWith({ earned: 1e6, wear: 1 });
+    start(run);
+    assert.deepEqual([run.wear, createRun(store).wear], [0, 0]);
+  }
+});
+
+test('junk wear in a save is held between 0 and 1', () => {
+  for (const [wear, kept] of [['junk', 0], [null, 0], [-3, 0], [7, 1]]) assert.equal(runWith({ wear }).run.wear, kept);
+});

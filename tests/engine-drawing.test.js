@@ -38,10 +38,10 @@ function recordingCanvas() {
 }
 
 // the shapes and the labels drawn for an engine with these parts
-function picture(levels, crankDeg, condition = {}, misses = []) {
+function picture(levels, crankDeg, condition = {}, misses = [], blast = {}) {
   const parts = { ...freshLevels(), ...levels }, engine = createEngine(() => 0.5), { c, shapes } = recordingCanvas();
   engine.start(parts);
-  const motion = { crankDeg, flow: 0, fanAngle: 0, turboAngle: 0, clock: 0, puffs: [], steam: [], appear: Array(8).fill(1), misses };
+  const motion = { crankDeg, flow: 0, fanAngle: 0, turboAngle: 0, clock: 0, puffs: [], steam: [], appear: Array(8).fill(1), misses, ...blast };
   const labels = drawEngine(c, { engine, L: parts, now: { ...engine.conditions(parts), ...condition }, lay: layout(parts), px: n => n / 40, motion });
   return { shapes, labels };
 }
@@ -129,4 +129,26 @@ test('every level of springs has more turns, and the last has titanium retainers
   const retainers = shapes => shapes.filter(s => s.colour === PALETTE.accent && s.width === 3 / 40).length;
   const added = levels.map(shapes => retainers(shapes) - retainers(levels[0]));   // the flywheel's spokes look the same
   assert.deepEqual(added, [0, 0, 0, 2]);
+});
+
+test('an exploded engine shows it, with the pieces while they fly', () => {
+  const blast = { debris: [], smoke: [], sinceBlast: null }, piece = { cylinder: 0, x: 0, y: 0, size: 0.2, angle: 0, life: 0, max: 1 };
+  const count = (exploded, more = {}) => picture({ cyl: 2 }, 100, { exploded }, [], { ...blast, ...more }).shapes.length;
+  assert.ok(count(true) > count(false));
+  assert.equal(count(true, { sinceBlast: 5, debris: [piece] }), count(true) + 1);
+  assert.ok(count(true, { sinceBlast: 0.1 }) > count(true, { sinceBlast: 5 }));                 // the flash
+});
+
+// an explosion takes a level off every part, so some are left without the one they were fitted to
+test('an intercooler left without a turbo or supercharger has no charge pipes', () => {
+  const pipes = levels => picture(levels, 0).shapes.filter(shape => JSON.parse(shape)[4].lineWidth === 0.22).length;
+  assert.equal(pipes({ ic: 1 }), pipes({}));
+  for (const charger of [{ turbo: 1 }, { sc: 1 }]) assert.ok(pipes({ ...charger, ic: 1 }) >= 2);
+  assert.ok(picture({ ic: 1 }, 0).labels.some(l => l.text === 'INTERCOOLER LV 1'));
+});
+
+test('velocity stacks left without throttle bodies still show, with no butterflies', () => {
+  const bare = picture({}, 0).shapes.length, stacks = picture({ stack: 2 }, 0), both = picture({ itb: 1, stack: 2 }, 0);
+  assert.ok(stacks.shapes.length > bare && stacks.shapes.length < both.shapes.length);
+  assert.ok(stacks.labels.some(l => l.text === 'STACKS LV 2'));
 });

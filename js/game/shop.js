@@ -3,6 +3,10 @@
 // each part's hotkey becomes a buy action
 for (const u of UPGRADES) ACTIONS[`buy_${u.id}`] = hotkeyCodes(u);
 
+const REPAIR_KEY = ';';
+// wear as a whole percentage, which only says 0 for none at all and 100 for an exploded engine
+const wearText = wear => `${wear < 1 ? Math.min(99, Math.ceil(wear * 100)) : 100}%`;
+
 const shopRows = {}, groupHeads = {};    // the page's row for each part and heading for each group, by id
 const fadeFrom = {};                     // when each part was maxed, by id: its row fades out from then
 const forgetFades = () => { for (const id in fadeFrom) delete fadeFrom[id]; };
@@ -57,11 +61,20 @@ function buildShop() {
   fitted.id = 'fitted';
   fitted.innerHTML = '<h2>MAXED & FITTED</h2><p></p>';
   shop.append(fitted);
+  // repair and rebuild stay in view at the bottom
+  const foot = document.createElement('div');
+  foot.id = 'shop-foot';
+  const fix = document.createElement('button');
+  fix.className = 'row'; fix.id = 'repair';
+  fix.innerHTML = '<span class="k"></span><span class="n">Repair engine<b></b></span><span class="c"></span><span class="d"></span>';
+  fix.firstChild.textContent = REPAIR_KEY;
+  fix.onclick = () => { if (state === 'playing') requestRepair(); };
   const rb = document.createElement('button');
   rb.className = 'row'; rb.id = 'rebuild';
   rb.innerHTML = '<span class="k">R</span><span class="n"></span><span class="c"></span><span class="d"></span><span class="prog"><span class="bar"><i></i></span><span class="eta"></span></span>';
   rb.onclick = requestRebuild;
-  shop.append(rb);
+  foot.append(fix, rb);
+  shop.append(foot);
 }
 
 const _setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
@@ -87,6 +100,12 @@ function refreshShop() {
   fitted.classList.toggle('gone', !done.length);
   _setText(fitted.lastChild, list);
   if (fitted.title !== list) fitted.title = list;
+  const fix = $('repair'), [, fixName, fixCost, fixText] = fix.children;
+  fix.classList.toggle('gone', !run.wear);
+  fix.classList.toggle('blown', run.exploded);
+  _setText(fixName.lastChild, run.exploded ? 'blown' : `${wearText(run.wear)} worn`);
+  _setText(fixCost, '$' + fmt(run.repairCost));
+  _setText(fixText, run.exploded ? `Costs ${Math.round(REPAIR_SHARE * 100)}% of your money` : 'Takes it all away; at 100% it blows');
   const rb = $('rebuild'), [, n, c, d, prog] = rb.children, [bar, eta] = prog.children;
   const left = Math.max(0, to - earned), wait = income.secondsToEarn(left);
   n.innerHTML = `Rebuild engine<b>know-how ${knowhow}</b>`;

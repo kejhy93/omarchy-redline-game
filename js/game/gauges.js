@@ -58,6 +58,7 @@ function drawGauges(c, W, H) {
     const total = totalLoss(engine.losses), worst = FAULTS.reduce((a, b) => (engine.losses[b.id] ?? 0) > (engine.losses[a.id] ?? 0) ? b : a);
     rows.push(['LOSSES', total >= 0.005 ? `${pct(-total)} ${worst.name}` : 'none', total >= 0.005 ? P.orange : P.foreground]);
   }
+  if (run.wear) rows.push(['WEAR', run.exploded ? 'BLOWN' : wearText(run.wear), run.wear >= 0.75 ? P.red : run.wear >= 0.5 ? P.orange : P.foreground]);
   c.textAlign = 'left'; c.textBaseline = 'middle';
   rows.forEach(([k, v, col], i) => {
     const y = gy + (i - (rows.length - 1) / 2) * 24 * d;
