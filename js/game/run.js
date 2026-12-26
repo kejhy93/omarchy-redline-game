@@ -16,6 +16,8 @@ const wreckedLevels = parts => Object.fromEntries(Object.entries(parts).map(([id
 
 // every key the run saves
 const SAVE_KEYS = ['state', 'knowhow', 'perks', 'crew', 'best', 'rebuilt'];
+// when the game was last there, in ms (away.js). A clock and not progress, so it is not among them
+const CLOCK_KEY = 'seen';
 
 // a save that lasts as long as the page
 function memoryStore() {
@@ -146,7 +148,7 @@ function createRun(store) {
   // Loses everything, know-how, perks and best included, and saves that.
   function wipe() {
     knowhow = 0; perks = perkLevels(null); crew = crewSettings(null); best = null; rebuilt = false;
-    for (const key of SAVE_KEYS) store.remove(key);   // first, so a failed write can't bring it back
+    for (const key of [...SAVE_KEYS, CLOCK_KEY]) store.remove(key);   // first, so a failed write can't bring it back
     begin();
     save();
   }
@@ -154,6 +156,9 @@ function createRun(store) {
   load();
   return {
     load, save, earn, noteFault, buy, buyPerk, setCrew, wearDown, repair, rebuild, wipe,
+    // read from the store each time, as another tab may have been there since; null with no saved run to pay
+    get seen() { return store.get('state', null) === null ? null : store.get(CLOCK_KEY, null); },
+    stamp(now) { store.set(CLOCK_KEY, now); },
     get parts() { return parts; },
     get faults() { return faults; },
     get money() { return money; },

@@ -70,6 +70,14 @@ _Avoid_: Earned (that is the run's total so far)
 The income the engine settles at when left alone: neutral, warmed up, at whatever RPM the ECU leaves it. It follows from the parts alone.
 _Avoid_: Passive income
 
+**Away**:
+The time the game is hidden, closed or the computer asleep, even if it was paused before. A pause or a title screen left on show is not away.
+_Avoid_: Offline, AFK
+
+**Away pay**:
+The share of idle income paid for time away, up to a number of hours. Both are perks, and without the first there is none.
+_Avoid_: Offline earnings
+
 **Payback time**:
 How long the gain in idle income from a purchase, one level or a batch, takes to pay back its price. A gain that leaves the engine past the hot line has none.
 _Avoid_: ETA (that is the wait for a rebuild), ROI

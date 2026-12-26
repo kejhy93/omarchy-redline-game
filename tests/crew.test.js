@@ -4,8 +4,8 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
-const source = ['engine.js', 'upgrades.js', 'faults.js', 'perks.js', 'crew.js', 'run.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { createRun, memoryStore, createCrewChief, crewSettings, UPGRADES, costOf, hotLine } = vm.runInNewContext(`${source}\n;({ createRun, memoryStore, createCrewChief, crewSettings, UPGRADES, costOf, hotLine })`);
+const source = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'perks.js', 'crew.js', 'run.js', 'income.js', 'idle.js', 'away.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
+const { createRun, memoryStore, createCrewChief, crewSettings, UPGRADES, costOf, hotLine, collectAway } = vm.runInNewContext(`${source}\n;({ createRun, memoryStore, createCrewChief, crewSettings, UPGRADES, costOf, hotLine, collectAway })`);
 
 const part = id => UPGRADES.find(u => u.id === id);
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -128,4 +128,30 @@ test('each job needs its perk and its switch', () => {
     assert.deepEqual(ids(chief.step(10, run, 140)), []);
     assert.equal(run.money, 1e9);
   }
+});
+
+test('time away is paid the same with a crew chief, which neither repairs nor buys for it', () => {
+  const T = 1.7e12, hot = { L: { bore: 30, turbo: 3, cyl: 4 }, money: 500, wear: 0.8, crew: { groups: EVERY_GROUP } };
+  const [plainRun, crewed] = [{ awayPay: 1 }, { ...ALL, awayPay: 1 }].map(perks => runWith({ ...hot, perks }).run);
+  for (const run of [plainRun, crewed]) run.stamp(T);
+  const parts = plain(crewed.parts), found = collectAway(crewed, T + 3600e3);
+  assert.ok(found.dollars > 0);
+  assert.equal(found.dollars, collectAway(plainRun, T + 3600e3).dollars);
+  assert.deepEqual([plain(crewed.parts), crewed.wear, crewed.money], [parts, 0.8, 500 + found.dollars]);
+});
+
+test('a payout is spent by auto-buy at its usual pace, one level at a time', () => {
+  const T = 1.7e12, { run, chief } = runWith({ L: { bore: 30 }, perks: { ...ALL, awayPay: 4 }, crew: { groups: ['block'] } });
+  run.stamp(T);
+  collectAway(run, T + 3600e3);
+  let bought = 0;
+  for (let i = 0; i < 120; i++) bought += chief.step(1 / 120, run, 20).length;    // one second of play
+  assert.equal(bought, 4);
+});
+
+test('a wipe clears the crew chief, away pay and the time last seen', () => {
+  const { run, store } = runWith({ perks: { ...ALL, awayPay: 2, awayTime: 1 }, crew: { groups: ['fuel'] } });
+  run.stamp(1.7e12);
+  run.wipe();
+  for (const r of [run, createRun(store)]) assert.deepEqual([Object.values(plain(r.perks)).some(Boolean), plain(r.crew.groups), r.seen], [false, [], null]);
 });
