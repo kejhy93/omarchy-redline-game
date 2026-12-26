@@ -15,6 +15,7 @@ function reset() {
   const { resumed, temp } = run.load();
   score = run.earned; income.forget(); rebuildSeen = -1;
   forgetNotices();
+  dropPerkConfirm();
   startEngine({ temp: temp ?? AMBIENT });
   showBest();
   $('start-word').textContent = resumed ? 'to fire it back up' : 'to start the engine';
