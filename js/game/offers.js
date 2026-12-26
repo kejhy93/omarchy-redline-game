@@ -46,7 +46,7 @@ const levelsAsked = (run, step, shift, shown = 1) => !run.rebuilt ? 1 : shift &&
 //   milestone          the line about the part's next milestone, as { text, reached }, or null: see milestoneFor()
 //   summary            how the list of maxed parts names it
 function shopOffers(run, engine, step = 1) {
-  const bulk = run.rebuilt ? step : 1, { parts, faults, money } = run, s = stats(parts), next = nextInLine(parts, faults), figures = figuresFor(parts, run.bonus);
+  const bulk = run.rebuilt ? step : 1, { parts, faults, money, milestones } = run, s = stats(parts, milestones), next = nextInLine(parts, faults), figures = figuresFor(parts, run.bonus, milestones);
   return UPGRADES.map(part => {
     const { id, max, name } = part, level = parts[id], status = statusOf(part, parts, faults);
     const { levels, cost } = status === 'open' ? batchOf(part, parts, money, bulk) : { levels: 1, cost: Infinity };
@@ -61,15 +61,16 @@ function shopOffers(run, engine, step = 1) {
       price: status === 'open' ? '$' + fmt(cost) : status !== 'maxed' ? status : max === 1 ? 'fitted' : 'max',
       text: offerText(part, status, s, parts, engine, levels),
       figure: status === 'open' ? figures.of(part, levels) : null,
-      milestone: status === 'open' ? milestoneFor(part, level, levels) : null,
+      milestone: status === 'open' ? milestoneFor(part, level, levels, milestones) : null,
       summary: id === 'cyl' ? `${level} cylinders` : max === 1 ? name : `${name} ${counted}`,
     };
   });
 }
 
 // What the row says about milestones: the next one, or with `reached` the one that `levels` more would get to, and what
-// all those it passes give together. Null for a part with none left.
-function milestoneFor(part, level, levels) {
+// all those it passes give together. Null for a part with none left. In a run that has none yet, when they start.
+function milestoneFor(part, level, levels, milestones) {
+  if (part.milestones && !milestones) return { text: 'milestones after a rebuild', reached: false };
   const next = nextMilestone(part, level);
   if (next === null) return null;
   const passed = milestonesReached(part, level + levels) - milestonesReached(part, level), reached = passed > 0;
@@ -82,9 +83,9 @@ function milestoneFor(part, level, levels) {
 // or '-$3.00/s' ('loss'). When the levels would take idle over the hot line, the warning and the temperature it would settle at
 // come first: 'overheats 111°, +$1.2K/s', or alone where there is no change in income to tell ('cross'). It is that terse so
 // that all of it fits on the narrowest row.
-function figureFor(part, parts, bonus, levels) {
-  const change = payback(part, parts, bonus, levels);
-  const crossing = !change || change.overheats ? crossingTemp(part, parts, levels) : null;
+function figureFor(part, parts, bonus, levels, milestones) {
+  const change = payback(part, parts, bonus, levels, milestones);
+  const crossing = !change || change.overheats ? crossingTemp(part, parts, levels, milestones) : null;
   const amount = change && `${change.gain < 0 ? '-' : '+'}$${fmt(Math.abs(change.gain))}/s`;
   // rounded up, so that it never reads as the hot line itself
   if (crossing !== null) return { text: [`overheats ${Math.ceil(crossing)}°`, amount].filter(Boolean).join(', '), tone: 'cross' };
@@ -94,18 +95,18 @@ function figureFor(part, parts, bonus, levels) {
   return { text: `${amount} · ${fmtTime(change.seconds)}`, tone: 'gain' };
 }
 
-// The figures move only with the fitted parts (replaced, never changed) and know-how, and the shop asks many times a
+// The figures move only with the fitted parts (replaced, never changed), know-how and the run's milestones, and the shop asks many times a
 // second, so each is worked out once for the two, and again when the levels a press buys change.
 let figured = null;
-function figuresFor(parts, bonus) {
-  if (figured?.parts !== parts || figured.bonus !== bonus) {
+function figuresFor(parts, bonus, milestones) {
+  if (figured?.parts !== parts || figured.bonus !== bonus || figured.milestones !== milestones) {
     const kept = new Map();
     const of = (part, levels) => {
       let known = kept.get(part);
-      if (known?.levels !== levels) kept.set(part, known = { levels, figure: figureFor(part, parts, bonus, levels) });
+      if (known?.levels !== levels) kept.set(part, known = { levels, figure: figureFor(part, parts, bonus, levels, milestones) });
       return known.figure;
     };
-    figured = { parts, bonus, of };
+    figured = { parts, bonus, milestones, of };
   }
   return figured;
 }

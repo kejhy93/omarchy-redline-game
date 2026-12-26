@@ -19,7 +19,7 @@ One row of cylinders. Up to eight make a single bank; more are a V of two, the e
 What one level of a part changes, as a number the player is told: +6% torque, -4% heat.
 
 **Milestone**:
-A level at which a part takes a one-time step: its whole torque factor doubles, or its cooling factor grows by a quarter. It goes by the level fitted now, so it is lost while the part is below it.
+A level at which a part takes a one-time step: its whole torque factor doubles, or its cooling factor grows by a quarter. It goes by the level fitted now, so it is lost while the part is below it. A run begun before there were milestones has none until it is rebuilt.
 _Avoid_: Tier, breakpoint, upgrade
 
 **Offer**:

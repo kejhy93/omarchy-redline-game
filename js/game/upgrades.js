@@ -36,6 +36,8 @@ const valveOverlap = parts => 20 * parts.overlap;    // degrees both valves are 
 // The levels where a part takes a one-time step, its milestone: each one reached multiplies the part's own factor on a
 // figure by `factor`. It goes by the level fitted now, so a part that drops below one loses it until it is bought back.
 // The chargers' prices grow much faster, so their milestones come sooner.
+// A run begun before there were milestones has none until it is rebuilt (run.milestones), so everything that works a
+// figure out takes a `milestones` flag, true unless told otherwise. Pass the run's wherever the figure is the player's.
 const PART_LEVELS = Object.freeze([25, 50, 100, 150]), CHARGER_LEVELS = Object.freeze([10, 20, 30, 40]);
 const powerSteps = levels => Object.freeze({ levels, figure: 'torque', factor: 2 });
 const COOLING_STEPS = Object.freeze({ levels: PART_LEVELS, figure: 'cooling', factor: 1.25 });
@@ -161,7 +163,8 @@ const hotkeyCodes = ({ key, code }) => !key ? [] : code ? [code] : /\d/.test(key
 // the effects of each part that has any, by part id
 const EFFECTS = Object.fromEntries(UPGRADES.filter(u => u.effects).map(u => [u.id, u.effects]));
 // how many milestones a part has passed at a level, and the level of the next one, or null when there is none
-function milestonesReached(part, level) {
+function milestonesReached(part, level, milestones = true) {
+  if (!milestones) return 0;
   let n = 0;
   for (const at of part.milestones?.levels ?? []) if (level >= at) n++;
   return n;
@@ -176,11 +179,11 @@ const MULTIPLIERS = Object.fromEntries(['torque', 'heat', 'cooling', 'idle'].map
   [figure, UPGRADES.filter(u => u.effects && figure in u.effects).map(u => [u.id, u.effects[figure], u])]));
 // What every part together multiplies one of the engine's figures by, at these levels. `bought` is the levels milestones
 // go by, where `parts` counts a part for more than was bought: see the wastegate in stats().
-function multiplier(figure, parts, bought = parts) {
+function multiplier(figure, parts, bought = parts, milestones = true) {
   let x = 1;
   for (const [id, amount, part] of MULTIPLIERS[figure]) {
     x *= 1 + amount * parts[id];
-    if (part.milestones?.figure === figure) x *= part.milestones.factor ** milestonesReached(part, bought[id]);
+    if (part.milestones?.figure === figure) x *= part.milestones.factor ** milestonesReached(part, bought[id], milestones);
   }
   return x;
 }

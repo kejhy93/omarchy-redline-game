@@ -53,7 +53,7 @@ test('the heat of the torque follows the doubled torque', () => {
 
 function saved(levels, money = 0) {
   const store = memoryStore();
-  store.set('state', { L: levels, money, wear: 0 });
+  store.set('state', { L: levels, money, wear: 0, milestones: true });
   store.set('rebuilt', true);
   return { store, run: createRun(store) };
 }
@@ -110,17 +110,17 @@ test('a part\'s row names its next milestone, and says when a press reaches one'
 
 // the shop's buy(), with the page stubbed out: what a press says
 // `step` is also what the row offers, so one press buys that many
-function press(levels, step, id) {
+function press(levels, step, id, milestones = true) {
   const said = [];
   const stubs = `const ACTIONS = {}, state = 'playing', addEventListener = () => {}, setTimeout = () => {}, performance = { now: () => 0 };
     const noise = () => {}, sound = () => {}, persist = () => {}, toast = text => said.push(text);`;
   const game = vm.runInNewContext(`${stubs}\n${source}\n${read('shop.js')}
     refreshShop = () => {};
-    const store = memoryStore(); store.set('state', { L: levels, money: 1e40 }); store.set('rebuilt', true);
+    const store = memoryStore(); store.set('state', { L: levels, money: 1e40, milestones }); store.set('rebuilt', true);
     const run = createRun(store);
     for (const u of UPGRADES) shopRows[u.id] = { classList: { add() {}, remove() {} } };
     buyStep = step;
-    ;({ run, press: id => { shownLevels[id] = step; buy(UPGRADES.findIndex(u => u.id === id), false); } })`, { levels, step, said });
+    ;({ run, press: id => { shownLevels[id] = step; buy(UPGRADES.findIndex(u => u.id === id), false); } })`, { levels, step, said, milestones });
   game.press(id);
   return { said, parts: game.run.parts };
 }
@@ -134,4 +134,74 @@ test('a press that reaches a milestone says so', () => {
 test('a press past several milestones says one thing, a first fit included', () => {
   assert.deepEqual(press({ bore: 20 }, 100, 'bore').said, ['Wider bore Lv 100 milestone: ×8 torque']);
   assert.deepEqual(press({ cyl: 2 }, 10, 'turbo').said, ['Turbocharger Lv 10: ×2 torque · no supercharger this run']);
+});
+
+// ---- a run begun before there were milestones ----------------------------------------------------
+// The same modules with every part's milestones struck from the catalogue: the rules as they were before.
+const stripped = source.replace(/milestones: (powerSteps\(\w+\)|COOLING_STEPS), /g, '');
+const before = vm.runInNewContext(`${stripped}\n;({ ${names} })`);
+const LATE = { cyl: 6, bore: 99, inj: 60, turbo: 19, rad: 60, fan: 55, oil: 49, pump: 50, throttle: 1, spark: 5, comp: 3, race: 3, ecu: 3 };
+
+function oldSave(levels = LATE, state = {}, money = 1e30) {
+  const store = memoryStore();
+  store.set('state', { L: levels, money, ...state });
+  store.set('rebuilt', true);
+  return { store, run: createRun(store) };
+}
+
+test('only a run that was saved with milestones, or begun since, has them', () => {
+  assert.equal(createRun(memoryStore()).milestones, true, 'a new game');
+  assert.equal(oldSave().run.milestones, false, 'a save without the field');
+  assert.equal(oldSave(LATE, { milestones: true }).run.milestones, true);
+  for (const damaged of [false, null, 0, 1, 'true', {}, []]) assert.equal(oldSave(LATE, { milestones: damaged }).run.milestones, false, JSON.stringify(damaged));
+});
+
+test('a rebuild and a wipe start them, an explosion and a reload change nothing', () => {
+  for (const end of ['rebuild', 'wipe']) {
+    const { store, run } = oldSave();
+    run.earn(1e7); run[end]();
+    assert.deepEqual([run.milestones, createRun(store).milestones], [true, true], end);
+  }
+  for (const milestones of [false, true]) {
+    const { store, run } = oldSave(LATE, { milestones });
+    run.wearDown(1); run.repair(); run.save(20); run.load();
+    assert.deepEqual([run.milestones, createRun(store).milestones], [milestones, milestones]);
+  }
+});
+
+test('without milestones every figure is the old one: the engine, idle, payback and the crossing', () => {
+  const parts = at(LATE), same = (now, then, what) => assert.equal(JSON.stringify(now), JSON.stringify(then), what);
+  same(stats(parts, false), before.stats(parts), 'stats');
+  assert.notEqual(stats(parts).tqCyl, before.stats(parts).tqCyl);
+  same(settleIdle(parts, 1.5, false), before.settleIdle(parts, 1.5), 'idle');
+  for (const u of UPGRADES) {
+    const old = before.UPGRADES.find(x => x.id === u.id);
+    for (const levels of [1, 10]) same(payback(u, parts, 1.5, levels, false), before.payback(old, parts, 1.5, levels), `${u.id} ×${levels}`);
+  }
+  const engine = createEngine(() => 0.5), then = before.createEngine(() => 0.5);
+  engine.start(parts, { temp: 90, milestones: false }); then.start(parts, { temp: 90 });
+  for (let i = 0; i < 30 * 120; i++) { engine.step(1 / 120, parts, { rev: true }); then.step(1 / 120, parts, { rev: true }); }
+  same([engine.temp, engine.power, engine.heatGen, engine.coolingGain(parts, 'rad', 10)], [then.temp, then.power, then.heatGen, then.coolingGain(parts, 'rad', 10)], 'engine');
+});
+
+test('without milestones the rows show the old figures, and only say when milestones start', () => {
+  const offers = (game, run) => {
+    const engine = game.createEngine(() => 0.5);
+    engine.start(run.parts, { milestones: run.milestones ?? true });
+    return game.shopOffers(run, engine, 10);
+  };
+  const { run } = oldSave({ ...LATE, bore: 24 });
+  const oldRun = before.createRun(before.memoryStore());
+  const rules = { parts: run.parts, faults: run.faults, money: run.money, bonus: run.bonus, rebuilt: true, milestones: true };
+  const now = offers({ createEngine, shopOffers }, run), then = offers(before, { ...oldRun, ...rules });
+  now.forEach((offer, i) => {
+    const { id, milestones } = offer.part;
+    assert.deepEqual(JSON.stringify([offer.figure, offer.text, offer.price]), JSON.stringify([then[i].figure, then[i].text, then[i].price]), id);
+    assert.equal(offer.milestone?.text ?? null, milestones && offer.status === 'open' ? 'milestones after a rebuild' : null, id);
+  });
+});
+
+test('without milestones a press past one announces nothing', () => {
+  assert.deepEqual(press({ bore: 24 }, 1, 'bore', false).said, []);
+  assert.deepEqual(press({ cyl: 2 }, 10, 'turbo', false).said, ['Turbocharger fitted · no supercharger this run']);
 });

@@ -36,11 +36,11 @@ function buy(index, shift = false) {
   const row = shopRows[u.id];
   row.classList.add('bump'); setTimeout(() => row.classList.remove('bump'), 90);
   noise(0.08, 0.15, 3000);
-  const passed = milestonesReached(u, L[u.id]) - milestonesReached(u, before[u.id]);
+  const reached = milestonesReached(u, L[u.id], run.milestones), passed = reached - milestonesReached(u, before[u.id], run.milestones);
   const fittedFirst = u.excludes && !before[u.id];
   if (passed) {
     // one message and one fanfare, however many milestones the press passed
-    const at = u.milestones.levels[milestonesReached(u, L[u.id]) - 1];
+    const at = u.milestones.levels[reached - 1];
     const news = `${u.name} Lv ${at} milestone: ${milestoneText(u, passed)}`;
     // fitting one of a pair still says that the other is gone, in fewer words so that it fits
     toast(fittedFirst ? `${u.name} Lv ${at}: ${milestoneText(u, passed)} · no ${UPGRADES.find(x => x.id === u.excludes).name.toLowerCase()} this run` : news);

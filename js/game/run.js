@@ -28,18 +28,25 @@ function createRun(store) {
   // `parts` holds the level of every part, by id. It is replaced, never changed, so nobody can fit a part but buy().
   // `faults` holds the ids of the faults this run has had, and is replaced the same way.
   // `wear` runs from 0 to 1, where the engine has exploded and stays dead until it is repaired.
-  let parts, faults, money, earned, wear, knowhow, best, rebuilt;
+  // `milestones` says whether this run's parts have theirs (upgrades.js): every run begun here does.
+  let parts, faults, money, earned, wear, milestones, knowhow, best, rebuilt;
 
   // the faults in a save, leaving out junk and any the game no longer has
   const knownFaults = ids => Object.freeze(FAULTS.map(f => f.id).filter(id => Array.isArray(ids) && ids.includes(id)));
-  function begin() { parts = Object.freeze(freshLevels()); faults = Object.freeze([]); money = 0; earned = 0; wear = 0; }
+  function begin() { parts = Object.freeze(freshLevels()); faults = Object.freeze([]); money = 0; earned = 0; wear = 0; milestones = true; }
   function noteBest() { if (earned > (best ?? 0)) { best = earned; store.set('best', best); } }
 
   // Continues the saved run, or begins one. Returns whether there was one, and the coolant temperature it was saved at.
   function load() {
     begin();
     const state = store.get('state', null);
-    if (state) { parts = Object.freeze({ ...parts, ...state.L }); faults = knownFaults(state.faults); money = state.money ?? 0; earned = state.earned ?? 0; wear = Math.min(1, Math.max(0, Number(state.wear) || 0)); }
+    if (state) {
+      parts = Object.freeze({ ...parts, ...state.L }); faults = knownFaults(state.faults); money = state.money ?? 0; earned = state.earned ?? 0;
+      wear = Math.min(1, Math.max(0, Number(state.wear) || 0));
+      // a run saved before there were milestones has no such field: it keeps its old numbers until a rebuild. Anything
+      // but true is read the same way, so that a damaged value can't heat a save past what it was built for.
+      milestones = state.milestones === true;
+    }
     knowhow = store.get('knowhow', 0);
     best = store.get('best', null);
     rebuilt = store.get('rebuilt', false) === true || knowhow > 0;   // know-how from before the fact was saved
@@ -48,7 +55,7 @@ function createRun(store) {
 
   // `temp`: the engine's coolant temperature, kept for load(). Leave it out for a cold engine.
   function save(temp) {
-    store.set('state', { L: parts, faults, money, earned, wear, temp });
+    store.set('state', { L: parts, faults, money, earned, wear, milestones, temp });
     store.set('knowhow', knowhow);
     store.set('rebuilt', rebuilt);
     noteBest();
@@ -135,6 +142,7 @@ function createRun(store) {
     get money() { return money; },
     get earned() { return earned; },                         // this run, whatever was spent
     get wear() { return wear; },                             // 0 = none, 1 = exploded
+    get milestones() { return milestones; },                 // false in a run begun before there were any
     get exploded() { return wear >= 1; },
     get repairCost() { return repairCost(); },               // dollars, for all of the wear
     get knowhow() { return knowhow; },

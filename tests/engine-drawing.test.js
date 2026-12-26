@@ -39,11 +39,11 @@ function recordingCanvas() {
 }
 
 // the shapes and the labels drawn for an engine with these parts
-function picture(levels, crankDeg, condition = {}, misses = [], blast = {}) {
+function picture(levels, crankDeg, condition = {}, misses = [], blast = {}, milestones) {
   const parts = { ...freshLevels(), ...levels }, engine = createEngine(() => 0.5), { c, shapes, gradients } = recordingCanvas();
   engine.start(parts);
   const motion = { crankDeg, beltTurn: crankDeg * Math.PI / 180, flow: 0, fanAngle: 0, turboAngle: 0, clock: 0, puffs: [], steam: [], appear: Array(16).fill(1), misses, ...blast };
-  const labels = drawEngine(c, { engine, L: parts, now: { ...engine.conditions(parts), ...condition }, lay: layout(parts), px: n => n / 40, motion });
+  const labels = drawEngine(c, { engine, L: parts, now: { ...engine.conditions(parts), ...condition }, lay: layout(parts), px: n => n / 40, motion, milestones });
   return { shapes, labels, gradients };
 }
 
@@ -312,13 +312,15 @@ test('on a V no label sits on the far crankshaft or the intake trunk', () => {
 });
 
 test('each part with a milestone wears the marker from its first one on, and only then', () => {
-  const stars = levels => picture(levels, 0).shapes.map(s => JSON.parse(s)).filter(([name, , path, , style]) => name === 'fill' && path.length === 11 && style.fillStyle === PALETTE.yellow);
+  const stars = (levels, milestones) => picture(levels, 0, {}, [], {}, milestones).shapes.map(s => JSON.parse(s)).filter(([name, , path, , style]) => name === 'fill' && path.length === 11 && style.fillStyle === PALETTE.yellow);
   assert.equal(stars({}).length, 0);
   for (const id of ['bore', 'inj', 'turbo', 'sc', 'rad', 'fan', 'oil', 'pump']) {
     const [first, , , last] = UPGRADES.find(u => u.id === id).milestones.levels;
     assert.equal(stars({ [id]: first - 1 }).length, 0, `${id} below ${first}`);
     assert.equal(stars({ [id]: first }).length, 1, `${id} at ${first}`);
     assert.equal(stars({ [id]: last }).length, 1, `${id} at ${last}`);
+    const without = picture({ [id]: last }, 0, {}, [], {}, false);
+    assert.deepEqual([without.labels.markers.length, stars({ [id]: last }, false).length], [0, 0], `${id} in a run without milestones`);
   }
 });
 
