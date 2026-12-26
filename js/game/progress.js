@@ -77,7 +77,7 @@ function requestRepair() {
 function requestRevToggle() {
   if (state !== 'playing' || run.exploded) return;
   if (!run.parts.throttle) return toast(needsPedal());
-  if (revToggle.press()) sound(523, 0.1, 'triangle', 784, 0.05);
+  if (revToggle.press(run.revSeconds)) sound(523, 0.1, 'triangle', 784, 0.05);
   else sound(392, 0.1, 'triangle', 294, 0.05);
 }
 
@@ -95,7 +95,7 @@ function doRebuild() {
   confirmUntil = 0;
   run.rebuild();
   freshRun();
-  toast(`Rebuilt. Know-how ${run.knowhow}: +${knowhowPercent()}% dollars forever`);
+  toast(`Rebuilt. Know-how ${run.knowhow}: +${knowhowPercent()}% dollars · spend it in the workshop ([)`);
   [392, 494, 587, 784].forEach((f, i) => setTimeout(() => sound(f, 0.35, 'triangle', f, 0.08), i * 90));
   noise(0.6, 0.25, 900);
 }

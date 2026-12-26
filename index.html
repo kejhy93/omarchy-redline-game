@@ -17,13 +17,19 @@
 <body>
 <div id="hud">
   <div><div id="money">$0</div><div id="rate" class="dim">$0.00 / s</div></div>
-  <div id="hud-right"><span class="dim">RUN <span id="score">$0</span> · BEST <span id="best">—</span></span><button id="settings-btn">SETTINGS</button></div>
+  <div id="hud-right"><span class="dim">RUN <span id="score">$0</span> · BEST <span id="best">—</span></span><span id="hud-buttons"><button id="workshop-btn" title="Key [">WORKSHOP</button><button id="settings-btn">SETTINGS</button></span></div>
 </div>
 <div id="shop"></div>
 <div id="guide"><div id="guide-goal"></div><div id="guide-warn"></div></div>
 <div id="toast"></div>
 <button id="rev"><span>REV</span><small id="rev-sub">hold</small></button>
 <button id="rev-toggle"><span>AUTO REV</span><small id="rev-toggle-sub">20s</small></button>
+<div id="workshop">
+  <h3>WORKSHOP <button id="workshop-close" title="Key [">×</button></h3>
+  <p id="workshop-knowhow"></p>
+  <div id="perks"></div>
+  <p class="dim">Only unspent know-how pays. Perks stay until you scrap everything.</p>
+</div>
 <div id="settings">
   <h3>SETTINGS</h3>
   <label>Sound <button id="sound-btn">ON</button></label>
@@ -65,10 +71,10 @@
     <tr><td class="key">Z X C V B N</td><td>Buy cooling parts</td></tr>
     <tr><td class="key">` / Shift</td><td>After a rebuild: buy step / part key buys Max</td></tr>
     <tr><td class="key">Space / REV button</td><td>Rev (needs the pedal): pays ×2 while not too hot</td></tr>
-    <tr><td class="key">' / AUTO REV</td><td>REV on for 20 s, or off again</td></tr>
+    <tr><td class="key">' / AUTO REV</td><td>REV on for 20 s or longer, or off again</td></tr>
     <tr><td class="key">;</td><td>Repair the engine: takes the wear away for a share of your money</td></tr>
-    <tr><td class="key">R</td><td>Rebuild: reset the run for permanent know-how</td></tr>
-    <tr><td class="key">O</td><td>Settings</td></tr>
+    <tr><td class="key">R</td><td>Rebuild: reset the run for know-how</td></tr>
+    <tr><td class="key">[ / O</td><td>Workshop (1 – 9 buy perks) / Settings</td></tr>
     <tr><td class="key">Esc / P</td><td>Pause, resume, back to all games</td></tr>
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
@@ -89,6 +95,7 @@
 <script src="js/game/engine.js"></script>
 <script src="js/game/upgrades.js"></script>
 <script src="js/game/faults.js"></script>
+<script src="js/game/perks.js"></script>
 <script src="js/game/run.js"></script>
 <script src="js/game/motion.js"></script>
 <script src="js/game/offers.js"></script>
@@ -102,6 +109,7 @@
 <script src="js/game/progress.js"></script>
 <script src="js/game/toast.js"></script>
 <script src="js/game/shop.js"></script>
+<script src="js/game/workshop.js"></script>
 <script src="js/game/simulation.js"></script>
 <script src="js/game/sound-mix.js"></script>
 <script src="js/game/engine-sound.js"></script>

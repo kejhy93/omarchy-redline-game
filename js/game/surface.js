@@ -8,7 +8,8 @@ function build() {
   plane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ toneMapped: false }));
   scene.add(plane);
   buildShop();
-  $('settings-btn').onclick = () => $('settings').classList.toggle('show');
+  buildWorkshop();
+  $('settings-btn').onclick = toggleSettings;
   $('sound-btn').onclick = () => { _muted = !_muted; saved.set('muted', _muted); };
   $('guide-btn').onclick = () => { guidePref = guidePress(guidePref, run.rebuilt); saved.set('guide', guidePref); };
   $('volume').value = Math.round(volume * 100);
@@ -34,6 +35,11 @@ function build() {
   addEventListener('blur', () => { revPointer = false; revButton = false; });
   $('rev-toggle').onclick = requestRevToggle;
   addEventListener('pagehide', persist);
+}
+
+function toggleSettings() {
+  $('workshop').classList.remove('show');               // they share the same room
+  $('settings').classList.toggle('show');
 }
 
 const needsPedal = () => `Fit the throttle pedal (key ${UPGRADES.find(u => u.id === 'throttle').key}) to rev`;
