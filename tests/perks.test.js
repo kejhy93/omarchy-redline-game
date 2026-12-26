@@ -127,3 +127,10 @@ test('confirming is on unless it was saved as off, and it is not part of the run
   run.wipe();
   assert.equal(store.get('confirmPerks', true), false);
 });
+
+test('a clock set back does not stretch the wait', () => {
+  const confirm = createPerkConfirm();
+  confirm.press('tough', 0, 1000);
+  assert.equal(confirm.waits('tough', 0, 400), false);
+  assert.equal(confirm.press('tough', 0, 400), false);        // a first press again
+});

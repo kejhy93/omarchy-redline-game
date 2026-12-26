@@ -6,6 +6,7 @@
 
 const perkRows = [];
 const perkConfirm = createPerkConfirm();
+const confirmNow = () => Date.now() / 1000;            // real time: see createPerkConfirm()
 PERKS.forEach((_, i) => { ACTIONS[`perk_${i}`] = [`Digit${i + 1}`, `Numpad${i + 1}`]; });
 
 const workshopOpen = () => $('workshop').classList.contains('show');
@@ -42,7 +43,7 @@ function buyPerk(index) {
   if (!perk || state !== 'playing') return;
   const level = perkLevel(perk, run.perks);
   if (perkStatus(perk, run.perks) !== 'open' || run.knowhow < perk.costs[level]) perkConfirm.drop();   // nothing to confirm
-  else if (confirmPerks && !perkConfirm.press(perk.id, level, clock)) {
+  else if (confirmPerks && !perkConfirm.press(perk.id, level, confirmNow())) {
     sound(520, 0.08, 'triangle', 520, 0.05);
     return refreshWorkshop();                             // the row now says what a second press does
   }
@@ -66,7 +67,7 @@ function refreshWorkshop() {
     const row = perkRows[i], [, n, c, d] = row.children;
     const level = perkLevel(perk, perks), status = perkStatus(perk, perks), cost = perk.costs[level];
     _setText(n.lastChild, `Lv ${level}/${perk.costs.length}`);
-    const armed = perkConfirm.waits(perk.id, level, clock);
+    const armed = perkConfirm.waits(perk.id, level, confirmNow());
     _setText(c, status === 'maxed' ? 'max' : status === 'locked' ? 'locked' : armed ? `${cost} · sure?` : `${cost}`);
     const affordable = status === 'open' && knowhow >= cost;
     // what it gives, and what buying it does to income
