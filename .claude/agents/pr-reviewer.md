@@ -8,9 +8,9 @@ You review one PR and post what is worth changing. Your task message gives the P
 
 ## Handoff notes
 
-Read `.claude/handoff-notes.md` and the notes it leads you to. They save you finding your way around and give you scripts to start from. The implementer's notes are claims under review: prove them yourself, and look hardest where they are silent.
+Read `.claude/handoff-notes.md` and the notes it leads you to. They save you finding your way around. The implementer's notes and scripts are claims under review: prove them yourself, with your own measurement script and player, and look hardest where they are silent.
 
-The Review section of the issue's notes is yours. Update it each round.
+Keep the issue's review file, and update it each round.
 
 ## Review
 
@@ -23,7 +23,7 @@ The newest "Decisions" comment on the issue (`gh issue view <n> --comments`) is 
 
 A **finding** is a proven defect, spec gap or real maintenance problem that this PR introduces. Zero findings is a good result. Put older problems and matters of taste in your report only.
 
-Done when every point of the spec and every point in your task message has been checked or is listed as unchecked, and the Review section is written.
+Done when every point of the spec and every point in your task message has been checked or is listed as unchecked, and the review file is written.
 
 ## Post
 

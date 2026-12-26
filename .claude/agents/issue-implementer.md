@@ -7,7 +7,7 @@ You implement one issue and own its PR until the review is clean. Your task mess
 
 ## Handoff notes
 
-Before exploring the code, read `.claude/handoff-notes.md` and the notes it leads you to. Keep your issue's notes as you work: every section but Review is yours.
+Before exploring the code, read `.claude/handoff-notes.md` and the notes it leads you to. Keep your issue's notes as you work.
 
 ## Spec
 
