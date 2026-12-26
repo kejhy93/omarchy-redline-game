@@ -28,3 +28,25 @@ function perkStatus(perk, levels) {
   if (perkLevel(perk, levels) >= perk.costs.length) return 'maxed';
   return perk.needs && (levels[perk.needs.id] ?? 0) < (perk.needs.level ?? 1) ? 'locked' : 'open';
 }
+
+// Buying a perk takes a second press, unless the player has switched that off in Settings.
+const CONFIRM_SECONDS = 3;           // how long the first press waits for the second, as for a rebuild
+// the switch as it was saved: on, unless it was saved as off
+const confirmSetting = stored => stored !== false;
+// The first press, waiting for its second. It stands for one level of one perk. `now` is in seconds of real time, not the
+// game's clock, which stands still while the tab is hidden or the computer sleeps.
+function createPerkConfirm() {
+  let armed = null;
+  const waits = (id, level, now) => armed !== null && armed.id === id && armed.level === level && now >= armed.at && now < armed.at + CONFIRM_SECONDS;
+  return {
+    // Returns whether this press is the second one. If not, it is now the first, and any other is forgotten.
+    press(id, level, now) {
+      const second = waits(id, level, now);
+      armed = second ? null : { id, level, at: now };
+      return second;
+    },
+    waits,
+    // Forgets the first press. Returns whether there was one.
+    drop() { const was = armed !== null; armed = null; return was; },
+  };
+}

@@ -12,6 +12,7 @@ function build() {
   $('settings-btn').onclick = toggleSettings;
   $('sound-btn').onclick = () => { _muted = !_muted; saved.set('muted', _muted); };
   $('guide-btn').onclick = () => { guidePref = guidePress(guidePref, run.rebuilt); saved.set('guide', guidePref); };
+  $('confirm-btn').onclick = () => { confirmPerks = !confirmPerks; saved.set('confirmPerks', confirmPerks); };
   $('volume').value = Math.round(volume * 100);
   $('rumble').value = Math.round(rumble * 100);
   $('volume').oninput = e => { volume = e.target.value / 100; saved.set('volume', volume); };
@@ -38,7 +39,7 @@ function build() {
 }
 
 function toggleSettings() {
-  $('workshop').classList.remove('show');               // they share the same room
+  showWorkshop(false);                                   // they share the same room
   $('settings').classList.toggle('show');
 }
 
