@@ -56,7 +56,7 @@ Asking the engine for revs: holding the pedal (the REV button, Space or the mous
 _Avoid_: Throttle (that is how far the pedal has got, after its lag)
 
 **REV toggle**:
-One press keeps REV on for 20 seconds, past the hot line too; another press switches it off.
+One press keeps REV on for 20 seconds (longer with its perk), past the hot line too; another press switches it off.
 _Avoid_: Latch, auto-clicker
 
 **REV bonus**:
@@ -110,7 +110,16 @@ Trading the current run for know-how and starting a new one.
 _Avoid_: Prestige, reset
 
 **Know-how**:
-What rebuilding gives: a permanent bonus on all income that carries over to every later run.
+What rebuilding gives, and what perks cost. Only unspent know-how raises income, and it carries over to every later run.
+_Avoid_: Prestige points, skill points
+
+**Workshop**:
+The panel where know-how is spent on perks. It opens at any time.
+_Avoid_: Shop (that is where parts are bought with money)
+
+**Perk**:
+A lasting improvement bought with know-how, at a level. It applies to every run until everything is scrapped, and it can't be sold back.
+_Avoid_: Upgrade, part (those are bought with money and belong to a run)
 
 **Best**:
 The most ever earned in one run.

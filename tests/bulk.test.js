@@ -4,7 +4,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
-const source = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'run.js', 'offers.js', 'income.js', 'idle.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
+const source = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'perks.js', 'run.js', 'offers.js', 'income.js', 'idle.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
 const { createRun, memoryStore, createEngine, shopOffers, levelsUp, settleIdle, hotLine, costOf, freshLevels, UPGRADES, BUY_STEPS, nextStep, stepName, levelsAsked, fmt } = vm.runInNewContext(
   `const ACTIONS = {};\n${source}\n;({ createRun, memoryStore, createEngine, shopOffers, levelsUp, settleIdle, hotLine, costOf, freshLevels, UPGRADES, BUY_STEPS, nextStep, stepName, levelsAsked, fmt })`);
 

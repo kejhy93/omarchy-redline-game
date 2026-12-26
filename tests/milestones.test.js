@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
 const read = f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8');
-const source = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'run.js', 'offers.js', 'income.js', 'idle.js'].map(read).join('\n');
+const source = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'perks.js', 'run.js', 'offers.js', 'income.js', 'idle.js'].map(read).join('\n');
 const names = 'createRun, crossingTemp, memoryStore, createEngine, shopOffers, levelsUp, settleIdle, payback, costOf, freshLevels, stats, faultLosses, outputAt, milestonesReached, UPGRADES';
 const { createRun, crossingTemp, memoryStore, createEngine, shopOffers, levelsUp, settleIdle, payback, costOf, freshLevels, stats, faultLosses, outputAt, milestonesReached, UPGRADES } =
   vm.runInNewContext(`${source}\n;({ ${names} })`);
