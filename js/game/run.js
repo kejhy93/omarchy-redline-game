@@ -4,7 +4,7 @@
 // Every rule about earning, buying, wear and repair, rebuilding and saving, and the only code that writes them to the store. It knows
 // nothing of screens, sound or physics: the shop and the settings ask it to act, then show the result.
 // `store` is anything with the frame's saved.get / set / remove; a seeded game and the tests hand it a memoryStore().
-// Uses the parts catalogue (upgrades.js), the faults (faults.js) and the perks (perks.js). Runs without a browser: see tests/run.test.js.
+// Uses the parts catalogue (upgrades.js), the faults (faults.js), the perks (perks.js) and the crew chief's settings (crew.js). Runs without a browser: see tests/run.test.js.
 
 const REBUILD_AT = 1e6;              // run earnings needed to rebuild
 const KNOWHOW_BONUS = 0.1;           // extra income per unspent know-how point
@@ -15,7 +15,7 @@ const REPAIR_SHARE = 0.75;           // of the money at hand, to repair a fully 
 const wreckedLevels = parts => Object.fromEntries(Object.entries(parts).map(([id, level]) => [id, Math.max(id === 'cyl' ? 1 : 0, level - 1)]));
 
 // every key the run saves
-const SAVE_KEYS = ['state', 'knowhow', 'perks', 'best', 'rebuilt'];
+const SAVE_KEYS = ['state', 'knowhow', 'perks', 'crew', 'best', 'rebuilt'];
 
 // a save that lasts as long as the page
 function memoryStore() {
@@ -32,7 +32,8 @@ function createRun(store) {
   // `faults` holds the ids of the faults this run has had, and is replaced the same way.
   // `wear` runs from 0 to 1, where the engine has exploded and stays dead until it is repaired.
   // `knowhow` is what is left to spend. `perks` holds the level of every perk, by id, and is replaced like `parts`.
-  let parts, faults, money, earned, wear, knowhow, perks, best, rebuilt;
+  // `crew` holds the crew chief's settings, which outlast the run, and is replaced like `parts`.
+  let parts, faults, money, earned, wear, knowhow, perks, crew, best, rebuilt;
 
   // the faults in a save, leaving out junk and any the game no longer has
   const knownFaults = ids => Object.freeze(FAULTS.map(f => f.id).filter(id => Array.isArray(ids) && ids.includes(id)));
@@ -46,6 +47,7 @@ function createRun(store) {
     if (state) { parts = Object.freeze({ ...parts, ...state.L }); faults = knownFaults(state.faults); money = state.money ?? 0; earned = state.earned ?? 0; wear = Math.min(1, Math.max(0, Number(state.wear) || 0)); }
     knowhow = store.get('knowhow', 0);
     perks = perkLevels(store.get('perks', null));
+    crew = crewSettings(store.get('crew', null));
     best = store.get('best', null);
     rebuilt = store.get('rebuilt', false) === true || knowhow > 0;   // know-how from before the fact was saved
     return { resumed: state !== null, temp: state?.temp };
@@ -56,6 +58,7 @@ function createRun(store) {
     store.set('state', { L: parts, faults, money, earned, wear, temp });
     store.set('knowhow', knowhow);
     store.set('perks', perks);
+    store.set('crew', crew);
     store.set('rebuilt', rebuilt);
     noteBest();
   }
@@ -93,6 +96,9 @@ function createRun(store) {
     perks = Object.freeze({ ...perks, [perk.id]: level + 1 });
     return {};
   }
+
+  // Changes some of the crew chief's settings, keeping them sound.
+  const setCrew = change => { crew = crewSettings({ ...crew, ...change }); };
 
   // Wears the engine by a share of a whole one, less what the Tough block perk spares. Returns whether that made it explode, which costs every part a level.
   function wearDown(share) {
@@ -139,7 +145,7 @@ function createRun(store) {
 
   // Loses everything, know-how, perks and best included, and saves that.
   function wipe() {
-    knowhow = 0; perks = perkLevels(null); best = null; rebuilt = false;
+    knowhow = 0; perks = perkLevels(null); crew = crewSettings(null); best = null; rebuilt = false;
     for (const key of SAVE_KEYS) store.remove(key);   // first, so a failed write can't bring it back
     begin();
     save();
@@ -147,7 +153,7 @@ function createRun(store) {
 
   load();
   return {
-    load, save, earn, noteFault, buy, buyPerk, wearDown, repair, rebuild, wipe,
+    load, save, earn, noteFault, buy, buyPerk, setCrew, wearDown, repair, rebuild, wipe,
     get parts() { return parts; },
     get faults() { return faults; },
     get money() { return money; },
@@ -157,6 +163,7 @@ function createRun(store) {
     get repairCost() { return repairCost(); },               // dollars, for all of the wear
     get knowhow() { return knowhow; },                      // unspent
     get perks() { return perks; },
+    get crew() { return crew; },
     get revSeconds() { return perkValue('revTime', perks); }, // how long one press of the REV toggle lasts
     get rebuilt() { return rebuilt; },                      // has ever rebuilt, however much know-how is left
     get bonus() { return 1 + KNOWHOW_BONUS * knowhow; },     // what know-how multiplies income by

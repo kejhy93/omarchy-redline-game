@@ -25,10 +25,19 @@
 <button id="rev"><span>REV</span><small id="rev-sub">hold</small></button>
 <button id="rev-toggle"><span>AUTO REV</span><small id="rev-toggle-sub">20s</small></button>
 <div id="workshop">
-  <h3>WORKSHOP <button id="workshop-close" title="Key [">×</button></h3>
+  <h3>WORKSHOP <span id="workshop-tabs"><button id="perks-tab">PERKS</button><button id="crew-tab">CREW CHIEF</button></span><button id="workshop-close" title="Key [">×</button></h3>
   <p id="workshop-knowhow"></p>
   <div id="perks"></div>
-  <p class="dim">Only unspent know-how pays. Perks stay until you scrap everything.</p>
+  <p id="perks-note" class="dim">Only unspent know-how pays. Perks stay until you scrap everything.</p>
+  <div id="crew">
+    <label>Auto-repair <button id="crew-repair"></button></label>
+    <label>Repair at wear <span><input id="crew-at" type="range" min="10" max="90" step="5"> <output id="crew-at-text"></output></span></label>
+    <label>Auto-cooling <button id="crew-cool"></button></label>
+    <p class="dim">Radiator, fan, oil cooler, water pump, intercooler: one level every 5 s once at the hot line.</p>
+    <label>Auto-buy <button id="crew-buy"></button></label>
+    <div id="crew-groups"></div>
+    <p class="dim">Cheapest first, from the ticked groups. Never a cylinder, crank, flywheel, turbo or supercharger.</p>
+  </div>
 </div>
 <div id="settings">
   <h3>SETTINGS</h3>
@@ -96,6 +105,7 @@
 <script src="js/game/upgrades.js"></script>
 <script src="js/game/faults.js"></script>
 <script src="js/game/perks.js"></script>
+<script src="js/game/crew.js"></script>
 <script src="js/game/run.js"></script>
 <script src="js/game/motion.js"></script>
 <script src="js/game/offers.js"></script>
@@ -110,6 +120,7 @@
 <script src="js/game/toast.js"></script>
 <script src="js/game/shop.js"></script>
 <script src="js/game/workshop.js"></script>
+<script src="js/game/crew-panel.js"></script>
 <script src="js/game/simulation.js"></script>
 <script src="js/game/sound-mix.js"></script>
 <script src="js/game/engine-sound.js"></script>

@@ -11,6 +11,10 @@ const PERKS = [
   { id: 'revTime', name: 'Longer REV toggle', costs: [30, 90, 270], values: [20, 30, 40, 60], effect: s => `REV on for ${s} s` },
   // the share of the wear that still builds up
   { id: 'tough', name: 'Tough block', costs: [40, 120], values: [1, 0.75, 0.5], effect: share => `wear ${Math.round((1 - share) * 100)}% slower` },
+  // the crew chief's jobs, each off or on: see crew.js
+  { id: 'autoRepair', name: 'Auto-repair', costs: [20], values: [false, true], effect: () => 'repairs by itself' },
+  { id: 'autoCool', name: 'Auto-cooling', costs: [60], values: [false, true], effect: () => 'buys cooling when hot', needs: { id: 'autoRepair' } },
+  { id: 'autoBuy', name: 'Auto-buy', costs: [200], values: [false, true], effect: () => 'buys ticked groups', needs: { id: 'autoCool' } },
 ];
 
 // the level of every perk in a save, leaving out junk and any the game no longer has

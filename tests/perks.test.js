@@ -4,10 +4,11 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
-const source = ['engine.js', 'upgrades.js', 'faults.js', 'perks.js', 'run.js', 'rev-toggle.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
+const source = ['engine.js', 'upgrades.js', 'faults.js', 'perks.js', 'crew.js', 'run.js', 'rev-toggle.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
 const { createRun, memoryStore, createRevToggle, PERKS, perkStatus, SAVE_KEYS } = vm.runInNewContext(`${source}\n;({ createRun, memoryStore, createRevToggle, PERKS, perkStatus, SAVE_KEYS })`);
 
 const perk = id => PERKS.find(p => p.id === id);
+const NO_CREW = { autoRepair: 0, autoCool: 0, autoBuy: 0 };
 const plain = value => JSON.parse(JSON.stringify(value));
 function runWith(more = {}) {
   const store = memoryStore();
@@ -19,6 +20,9 @@ test('the perks on sale, their levels and prices', () => {
   assert.deepEqual(plain(PERKS.map(p => [p.id, p.costs, p.values])), [
     ['revTime', [30, 90, 270], [20, 30, 40, 60]],
     ['tough', [40, 120], [1, 0.75, 0.5]],
+    ['autoRepair', [20], [false, true]],
+    ['autoCool', [60], [false, true]],
+    ['autoBuy', [200], [false, true]],
   ]);
   for (const p of PERKS) assert.equal(p.values.length, p.costs.length + 1, p.id);
   assert.equal(createRevToggle().press() && PERKS[0].values[0], 20);
@@ -27,7 +31,7 @@ test('the perks on sale, their levels and prices', () => {
 test('a save from before the workshop keeps all its know-how to spend, and has no perks', () => {
   const { run } = runWith({ knowhow: 14 });
   assert.deepEqual([run.knowhow, run.bonus.toFixed(1), run.revSeconds], [14, '2.4', 20]);
-  assert.deepEqual(plain(run.perks), { revTime: 0, tough: 0 });
+  assert.deepEqual(plain(run.perks), { revTime: 0, tough: 0, ...NO_CREW });
 });
 
 test('a perk costs know-how, so income drops, and it lasts through a reload and a rebuild', () => {
@@ -90,6 +94,6 @@ test('a wipe takes the perks, and every key the run saves', () => {
 test('junk perks in a save are dropped or held within their levels', () => {
   for (const [perks, levels] of [['junk', [0, 0]], [null, [0, 0]], [{ revTime: 9, tough: -1, gone: 3 }, [3, 0]], [{ revTime: 1.7, tough: 'x' }, [1, 0]]]) {
     const { run } = runWith({ perks });
-    assert.deepEqual(plain(run.perks), { revTime: levels[0], tough: levels[1] });
+    assert.deepEqual(plain(run.perks), { revTime: levels[0], tough: levels[1], ...NO_CREW });
   }
 });
