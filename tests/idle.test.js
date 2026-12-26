@@ -21,13 +21,13 @@ function runWith(L = {}, knowhow = 0, money = 0) {
 // left idling for two minutes from cold, then what it pays
 function stepped(parts, knowhow) {
   const engine = createEngine(() => 0.5), income = createIncome(), run = runWith(parts, knowhow);
-  engine.start(run.parts);
+  engine.start(run.parts, { milestones: true });
   for (let i = 0; i < 120 / STEP; i++) engine.step(STEP, run.parts);
   income.earn(STEP, engine, run);
   return { engine, rate: income.rate };
 }
 function matches(levels, knowhow = 0) {
-  const parts = build(levels), idle = settleIdle(parts, runWith(parts, knowhow).bonus), { engine, rate } = stepped(parts, knowhow), what = JSON.stringify(levels);
+  const parts = build(levels), idle = settleIdle(parts, runWith(parts, knowhow).bonus, true), { engine, rate } = stepped(parts, knowhow), what = JSON.stringify(levels);
   near(idle.temp, engine.temp, 0.01, `temp of ${what}`);
   near(idle.power, engine.power, 1e-4 * engine.power, `power of ${what}`);
   near(idle.income, rate, 1e-4 * rate, `income of ${what}`);
@@ -73,48 +73,48 @@ test('buying several levels costs what buying them one by one does, and stops at
 });
 
 test('the payback is the price over the gain in idle income', () => {
-  const parts = build({}), { gain, cost, seconds, overheats } = payback(part('bore'), parts);
+  const parts = build({}), { gain, cost, seconds, overheats } = payback(part('bore'), parts, 1, 1, true);
   assert.equal(cost, costOf(part('bore'), parts));
-  near(gain, settleIdle(build({ bore: 1 })).income - settleIdle(parts).income, 1e-9, 'gain');
+  near(gain, settleIdle(build({ bore: 1 }), 1, true).income - settleIdle(parts, 1, true).income, 1e-9, 'gain');
   near(seconds, cost / gain, 1e-9, 'seconds');
   assert.equal(overheats, false);
-  near(payback(part('bore'), parts, 2).seconds, seconds / 2, 1e-9, 'know-how halves it');
-  assert.ok(payback(part('bore'), build(COOLED), 1, 5).gain > 4 * payback(part('bore'), build(COOLED)).gain);
+  near(payback(part('bore'), parts, 2, 1, true).seconds, seconds / 2, 1e-9, 'know-how halves it');
+  assert.ok(payback(part('bore'), build(COOLED), 1, 5, true).gain > 4 * payback(part('bore'), build(COOLED), 1, 1, true).gain);
 });
 
 test('a part that leaves idle income alone has nothing to tell', () => {
   const parts = build({ rad: 10 });
-  for (const id of ['rad', 'fan', 'throttle', 'gbox', 'crank', 'bov', 'ecu', 'race']) assert.equal(payback(part(id), parts), null, id);
+  for (const id of ['rad', 'fan', 'throttle', 'gbox', 'crank', 'bov', 'ecu', 'race']) assert.equal(payback(part(id), parts, 1, 1, true), null, id);
 });
 
 test('a gain that leaves it over the hot line overheats and has no payback, until a cooling part brings it under', () => {
   // cool before, hot after
   const cool = build({});
-  assert.equal(settleIdle(cool).overheats, false);
-  const push = payback(part('bore'), cool, 1, 12);
+  assert.equal(settleIdle(cool, 1, true).overheats, false);
+  const push = payback(part('bore'), cool, 1, 12, true);
   assert.deepEqual([push.gain > 0, push.overheats, push.seconds], [true, true, null]);
   // already hot: a cooling part that isn't enough still overheats, one that is pays back
   const hot = build({ bore: 4 });
-  assert.equal(settleIdle(hot).overheats, true);
-  const short = payback(part('rad'), hot, 1, 1), enough = payback(part('rad'), hot, 1, 60);
+  assert.equal(settleIdle(hot, 1, true).overheats, true);
+  const short = payback(part('rad'), hot, 1, 1, true), enough = payback(part('rad'), hot, 1, 60, true);
   assert.deepEqual([short.gain > 0, short.overheats, short.seconds], [true, true, null]);
   assert.deepEqual([enough.gain > 0, enough.overheats, enough.seconds > 0], [true, false, true]);
 });
 
 test('a real loss is told, but not the idle income a light flywheel gives up to rev', () => {
-  const loss = payback(part('turbo'), build({ cyl: 2, bore: 8, hdr: 1, rad: 2 }));
+  const loss = payback(part('turbo'), build({ cyl: 2, bore: 8, hdr: 1, rad: 2 }), 1, 1, true);
   assert.deepEqual([loss.gain < 0, loss.overheats, loss.seconds], [true, true, null]);
   const stock = build({});
-  assert.ok(settleIdle(build({ fly: 1 })).income < settleIdle(stock).income);
-  assert.equal(payback(part('fly'), stock), null);
+  assert.ok(settleIdle(build({ fly: 1 }), 1, true).income < settleIdle(stock, 1, true).income);
+  assert.equal(payback(part('fly'), stock, 1, 1, true), null);
   // on a capped idle its higher redline lets it idle faster, which is a gain like any other
-  assert.ok(payback(part('fly'), build({ cyl: 4, cam: 10, ...COOLED })).gain > 0);
+  assert.ok(payback(part('fly'), build({ cyl: 4, cam: 10, ...COOLED }), 1, 1, true).gain > 0);
 });
 
 test('open parts lead with the figure, others and those that change nothing have none', () => {
   const figure = (levels, id) => {
     const run = runWith(levels), engine = createEngine(() => 0.5);
-    engine.start(run.parts);
+    engine.start(run.parts, { milestones: true });
     return shopOffers(run, engine).find(o => o.part.id === id).figure;
   };
   assert.equal(figure({}, 'bore').tone, 'gain');

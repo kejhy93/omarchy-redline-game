@@ -45,7 +45,7 @@ test('each level of the part that fixes it takes its share off that fault only',
 test('the engine loses that torque and power, but not while it cranks', () => {
   const run = levels => {
     const parts = build(levels), engine = createEngine(() => 0.5);
-    engine.start(parts);
+    engine.start(parts, { milestones: true });
     engine.step(1 / 120, parts);
     assert.deepEqual(Object.keys(engine.losses), []);
     for (let i = 0; i < 20 * 120; i++) engine.step(1 / 120, parts);
@@ -59,7 +59,7 @@ test('the engine loses that torque and power, but not while it cranks', () => {
 test('a fault takes its heat along with its torque, unless it still heats the coolant', () => {
   const heatPerTorque = levels => {
     const parts = build({ throttle: 1, rad: 20, ...levels }), engine = createEngine(() => 0.5);
-    engine.start(parts);
+    engine.start(parts, { milestones: true });
     for (let i = 0; i < 20 * 120; i++) engine.step(1 / 120, parts, { rev: true });
     return [engine.heatGen / engine.power / (1 + 0.2 * engine.throttle), engine.losses];
   };
@@ -72,7 +72,7 @@ test('a fault takes its heat along with its torque, unless it still heats the co
 
 test('only faults that drop firings count as misfires', () => {
   const parts = build({ bore: 2, throttle: 1 }), engine = createEngine(() => 0.5);
-  engine.start(parts);
+  engine.start(parts, { milestones: true });
   for (let i = 0; i < 20 * 120; i++) engine.step(1 / 120, parts, { rev: true });
   near(engine.conditions(parts).misfire, engine.losses.stall, 'misfire');
   assert.ok(engine.losses.stall > 0.03);
@@ -80,7 +80,7 @@ test('only faults that drop firings count as misfires', () => {
 
 test('the shop keeps a part back until its fault shows up in the run, and a rebuild hides it again', () => {
   const store = memoryStore(), run = createRun(store), engine = createEngine(() => 0.5);
-  engine.start(run.parts);
+  engine.start(run.parts, { milestones: true });
   run.earn(1e6);
   const status = (of = run) => shopOffers(of, engine).find(o => o.part.id === 'damper').status;
   assert.equal(status(), 'hidden');
@@ -113,7 +113,7 @@ test('junk and unknown faults in a save are left out', () => {
 test('the shop says what a fault still takes', () => {
   const run = createRun(memoryStore()), engine = createEngine(() => 0.5);
   run.earn(1e6); run.noteFault('rattle'); run.buy(part('bore')); run.buy(part('bore'));
-  engine.start(run.parts);
+  engine.start(run.parts, { milestones: true });
   for (let i = 0; i < 5 * 120; i++) engine.step(1 / 120, run.parts);
   assert.equal(shopOffers(run, engine).find(o => o.part.id === 'damper').text, '-30% rattle · losing 20% torque now');
 });
@@ -123,7 +123,7 @@ test('feel never moves money through a fault: other idle hunting, same earnings'
     const { createRun, memoryStore, createEngine, createIncome } = game, store = memoryStore();
     store.set('state', { L: { cyl: 6, bore: 30, inj: 20, crank: 25, comp: 3, spark: 5, turbo: 8, throttle: 1, cam: 6, rad: 30, fan: 20 } });
     const run = createRun(store), engine = createEngine(random), income = createIncome();
-    engine.start(run.parts);
+    engine.start(run.parts, { milestones: true });
     for (let i = 0; i < 90 * 120; i++) { engine.step(1 / 120, run.parts, { rev: i % 2400 > 1200 }); income.earn(1 / 120, engine, run); }
     return run.earned;
   };
@@ -136,12 +136,12 @@ test('feel never moves money through a fault: other idle hunting, same earnings'
 
 test('the cooling estimate comes true when the loss changes with the RPM cooling wins back', () => {
   const { createEngine, freshLevels, stats } = whirring;
-  const parts = { ...freshLevels(), cyl: 4, bore: 12, crank: 20, throttle: 1, rad: 130 }, engine = createEngine(() => 0.5);
+  const parts = { ...freshLevels(), cyl: 4, bore: 12, crank: 20, throttle: 1, rad: 82 }, engine = createEngine(() => 0.5);
   const settle = fitted => { for (let i = 0; i < 360 * 60; i++) engine.step(1 / 60, fitted, { rev: true }); return engine.temp; };
-  engine.start(parts);
+  engine.start(parts, { milestones: true });
   const was = settle(parts), gain = engine.coolingGain(parts, 'rad');
   assert.ok(engine.derate < 0.95 && engine.losses.whirr > 0.05 && engine.losses.whirr < 0.24, `derate ${engine.derate}, loss ${engine.losses.whirr}`);
-  const got = was - settle({ ...parts, rad: 131 });
+  const got = was - settle({ ...parts, rad: 83 });
   assert.ok(gain > 0 && Math.abs(got - gain) < 0.002, `promised ${gain}, got ${got}`);
 });
 
@@ -150,10 +150,10 @@ test('the cooling estimate comes true when the loss changes with the RPM cooling
 test('the cooling estimate comes true for an engine that knocks, while the ECU cuts and below the hot line', () => {
   const { createEngine, freshLevels } = real;
   const base = { ...freshLevels(), cyl: 4, bore: 20, inj: 14, crank: 9, throttle: 1, spark: 5, comp: 3, turbo: 3, fan: 13, oil: 11, pump: 9 };
-  for (const [levels, cutting] of [[{ rad: 12 }, true], [{ rad: 43, fan: 25 }, false]]) {
+  for (const [levels, cutting] of [[{ rad: 12 }, true], [{ rad: 35, fan: 24 }, false]]) {
     const parts = { ...base, ...levels }, engine = createEngine(() => 0.5), { rad } = parts;
     const settle = fitted => { for (let i = 0; i < 360 * 60; i++) engine.step(1 / 60, fitted, { rev: true }); return engine.temp; };
-    engine.start(parts);
+    engine.start(parts, { milestones: true });
     const was = settle(parts), gain = engine.coolingGain(parts, 'rad'), about = `at ${was} °C, losing ${engine.losses.knock}`;
     assert.ok(engine.losses.knock > 0.002 && (engine.derate < 1) === cutting, about);
     const got = was - settle({ ...parts, rad: rad + 1 });
@@ -166,7 +166,7 @@ test('all four faults at once: the coolant settles, cooling does what it promise
   const parts = { ...freshLevels(), cyl: 6, bore: 20, inj: 14, crank: 26, throttle: 1, spark: 5, comp: 2, turbo: 4, rad: 19, fan: 24, oil: 22, pump: 20 };
   const settled = fitted => {
     const engine = createEngine(() => 0.5);
-    engine.start(fitted, { temp: 90 });
+    engine.start(fitted, { temp: 90, milestones: true });
     for (let i = 0; i < 360 * 60; i++) engine.step(1 / 60, fitted, { rev: true });
     return engine;
   };
@@ -203,7 +203,7 @@ test('the spark blows out under boost and compression, harder with the pedal, an
 
 test('a turbo engine misfires by as much as the blown sparks cost it', () => {
   const parts = { ...real.freshLevels(), cyl: 2, throttle: 1, turbo: 6, rad: 30 }, engine = real.createEngine(() => 0.5);
-  engine.start(parts);
+  engine.start(parts, { milestones: true });
   for (let i = 0; i < 20 * 120; i++) engine.step(1 / 120, parts, { rev: true });
   assert.ok(engine.losses.blowout > 0.05);
   assert.ok(engine.conditions(parts).misfire >= engine.losses.blowout - 1e-9);     // other faults may add to it
@@ -244,7 +244,7 @@ test('the valves are seen and heard floating at the RPM on show, whatever the ge
   const { createEngine, freshLevels } = real, cooled = { throttle: 1, rad: 40, fan: 30, pump: 30, oil: 30 };
   const watch = (levels, seconds, each) => {
     const parts = { ...freshLevels(), ...cooled, ...levels }, engine = createEngine(() => 0.5);
-    engine.start(parts);
+    engine.start(parts, { milestones: true });
     for (let i = 0; i < (seconds + 20) * 120; i++) {
       engine.step(1 / 120, parts, { rev: i > 20 * 120 });
       each(engine, engine.conditions(parts).valveFloat, i / 120 - 20);

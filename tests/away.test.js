@@ -18,7 +18,7 @@ function runWith({ perks = { awayPay: 1 }, state = {}, seen = T, ...more } = {})
   return { run: createRun(store), store };
 }
 // what the run earns a second left idling
-const idle = run => settleIdle(run.parts, run.bonus).income;
+const idle = run => settleIdle(run.parts, run.bonus, run.milestones).income;
 function clockWith(options) {
   const { run, store } = runWith(options), found = [];
   return { run, store, found, clock: createAwayClock(run, f => found.push(f)) };
@@ -78,7 +78,7 @@ test('with no saved run there is nothing to pay, and a wipe forgets the time', (
 test('a build that settles past the hot line earns the ECU-cut income, with no wear', () => {
   const parts = { ...freshLevels(), turbo: 4, cam: 8 };
   const { run } = runWith({ state: { L: parts, wear: 0.4 } });
-  const settled = settleIdle(run.parts);
+  const settled = settleIdle(run.parts, run.bonus, run.milestones);
   assert.ok(settled.overheats);
   const found = collectAway(run, T + HOUR);
   close(found.dollars, settled.income * 0.25 * 3600);
@@ -89,10 +89,10 @@ test('a build that settles past the hot line earns the ECU-cut income, with no w
 test('settled income is what the real engine earns left idling, and pedal and know-how of the moment do not move it', () => {
   for (const build of [{}, { cyl: 8, bore: 20, rad: 10, gbox: 3 }, { cyl: 16, turbo: 10, throttle: 1, rad: 30, pump: 20 }, { turbo: 4, cam: 8 }]) {
     const parts = { ...freshLevels(), ...build }, engine = createEngine(() => 0.5), income = createIncome();
-    engine.start(parts);
+    engine.start(parts, { milestones: true });
     const sink = { parts, bonus: 1, earn() {} };
     for (let i = 0; i < 600 * 60; i++) { engine.step(1 / 60, parts); income.earn(1 / 60, engine, sink); }
-    const settled = settleIdle(parts);
+    const settled = settleIdle(parts, 1, true);
     assert.ok(Math.abs(income.rate - settled.income) / settled.income < 0.02, `${JSON.stringify(build)}: ${income.rate} != ${settled.income}`);
     assert.ok(Math.abs(engine.temp - settled.temp) < 1, `${JSON.stringify(build)}: ${engine.temp} != ${settled.temp}`);
   }
@@ -168,7 +168,7 @@ test('the summary comes after 5 minutes, and says when the time was capped', () 
 
 test('the coolant comes back where idle settles, and hardly moves over a flick away', () => {
   const engine = createEngine(() => 0.5);
-  engine.start(freshLevels(), { temp: 120 });
+  engine.start(freshLevels(), { temp: 120, milestones: true });
   engine.rest(60, 0.5);
   assert.ok(engine.temp > 110);
   engine.rest(60, 600);

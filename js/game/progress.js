@@ -73,7 +73,7 @@ function welcomeBack(found) {
 
 function startEngine(options) {
   revToggle.off();                     // a new, reloaded or repaired engine isn't revving by itself
-  engine.start(run.parts, options);
+  engine.start(run.parts, { ...options, milestones: run.milestones });
   if (run.exploded) engine.blowUp();   // a save of a blown engine is still blown
   motion.start(run.parts);
   forgetEngineEvents();

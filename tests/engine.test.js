@@ -13,7 +13,7 @@ const COOLED = { rad: 40, fan: 30, pump: 30, oil: 30 };
 const build = levels => ({ ...freshLevels(), ...levels });
 function started(parts, { random = () => 0.5, ...options } = {}) {
   const engine = createEngine(random);
-  engine.start(parts, options);
+  engine.start(parts, { milestones: true, ...options });
   return engine;
 }
 // runs for some seconds; returns every event, and calls each(engine) after every step
@@ -246,7 +246,7 @@ test('starting again forgets the last run completely', () => {
   const parts = build({ throttle: 1, cyl: 2, turbo: 3, gbox: 2, crank: 6 });
   const used = started(parts), fresh = started(parts);
   run(used, parts, 17.3, { rev: true });
-  used.start(parts); fresh.start(parts);
+  used.start(parts, { milestones: true }); fresh.start(parts, { milestones: true });
   for (const engine of [used, fresh]) run(engine, parts, 5, { rev: true });
   const readings = engine => Object.fromEntries(Object.entries(engine).filter(([, value]) => typeof value !== 'function'));
   assert.deepEqual(readings(used), readings(fresh));
@@ -272,7 +272,7 @@ test('a blown engine stands still, earns nothing and cools down, until it is sta
   assert.ok(engine.temp < hot && engine.temp > 20);
   const { turning, knock, valveFloat, misfire } = engine.conditions(parts);
   assert.deepEqual([turning, knock, valveFloat, misfire], [false, 0, 0, 0]);
-  engine.start(parts, { temp: engine.temp });
+  engine.start(parts, { temp: engine.temp, milestones: true });
   run(engine, parts, 10);
   assert.ok(!engine.cranking && engine.rpm > 200 && engine.power > 0);      // hot and uncooled, so the ECU holds it low
 });
@@ -311,7 +311,7 @@ test('the engine is revving while the pedal is down: not without a pedal, while 
 
 test('revving a cold engine warms it faster than idling, not slower', () => {
   // a mid-game six, which idles in the seventies, and the same one cooled far better
-  const six = { throttle: 1, cyl: 6, bore: 65, crank: 31, comp: 3, pin: 1, inj: 51, cai: 3, hdr: 3, muf: 1, pipes: 1, cat: 1, cam: 52, overlap: 4, spark: 5, rad: 43, fan: 28, oil: 24, pump: 20 };
+  const six = { throttle: 1, cyl: 6, bore: 24, crank: 31, comp: 3, pin: 1, inj: 24, cai: 3, hdr: 3, muf: 1, pipes: 1, cat: 1, cam: 52, overlap: 4, spark: 5, rad: 24, fan: 18, oil: 16, pump: 14 };
   for (const levels of [six, { ...six, rad: 130 }]) {
     const parts = build(levels), idling = started(parts), revved = started(parts);
     for (let i = 1; i <= 60 / STEP; i++) {

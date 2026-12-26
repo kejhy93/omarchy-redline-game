@@ -4,9 +4,9 @@
 // The same text goes on the clipboard and into the file: REDLINE:<version>:<body>:<checksum>. Every version of the game
 // must keep that envelope, so that an older one can tell a damaged code from a newer one; only the body (today base64 of
 // JSON) may change with the version, and never to hold a colon, a space, a backtick or '>'. A code comes from outside the
-// game, so reading one trusts nothing: every field is checked, and a code is either taken whole or refused. Uses the parts catalogue (upgrades.js), the
-// faults (faults.js), the
-// perks (perks.js), the crew chief's settings (crew.js) and TEMP_MAX (engine.js). Runs without a browser: see tests/savecode.test.js.
+// game, so reading one trusts nothing: every field is checked, and a code is either taken whole or refused.
+// Uses the parts catalogue (upgrades.js), the faults (faults.js), the perks (perks.js), the crew chief's settings (crew.js)
+// and TEMP_MAX (engine.js). Runs without a browser: see tests/savecode.test.js.
 
 const SAVE_VERSION = 1;              // raise it when a part's or perk's max goes up or a saved value changes its meaning
 const CODE_PREFIX = 'REDLINE:';
@@ -84,6 +84,7 @@ const SAVE_FIELDS = {
   money: { check: dollars, missing: () => 0, cap: MAX_AMOUNT },
   earned: { check: dollars, missing: () => 0, cap: MAX_AMOUNT },                  // this run
   wear: { check: v => need(amount(v) <= 1, v), missing: () => 0 },
+  milestones: { check: flag, missing: () => undefined },            // none said: restore() works it out, as load() does
   temp: { check: v => need(amount(v) <= TEMP_MAX, v), missing: () => undefined },  // coolant °C; none for a cold engine
   knowhow: { check: v => need(Number.isInteger(v) && v >= 0 && v <= MAX_KNOWHOW, v), missing: () => 0, cap: MAX_KNOWHOW },
   perks: { check: checkPerks, missing: () => perkLevels(null) },

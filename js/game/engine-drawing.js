@@ -119,7 +119,7 @@ function render2D(dt, now) {
     c.stroke();
   }
 
-  const labels = drawEngine(c, { engine, L, now, lay, px, motion: { ...motion, clock } });
+  const labels = drawEngine(c, { engine, L, now, lay, px, motion: { ...motion, clock }, milestones: run.milestones });
 
   // labels in screen space so they stay crisp, each with a rim of background to stand out from the parts under it
   c.setTransform(1, 0, 0, 1, 0, 0);
@@ -127,7 +127,7 @@ function render2D(dt, now) {
   const font = size => `${Math.round(size * DPR)}px ui-monospace, monospace`;
   const onScreen = labels.map(l => { const [x, y] = toScreen(l.x, l.y); return { ...l, x: x / DPR, y: y / DPR }; });
   const measure = (text, size) => { c.font = font(size); return c.measureText(text).width / DPR; };
-  const avoid = labels.avoid.map(([x0, y0, x1, y1]) => [...toScreen(x0, y0), ...toScreen(x1, y1)].map(v => v / DPR));
+  const avoid = [...labels.avoid, ...labels.markers].map(([x0, y0, x1, y1]) => [...toScreen(x0, y0), ...toScreen(x1, y1)].map(v => v / DPR));
   for (const l of placeLabels(onScreen, measure, scale / DPR, avoid)) {
     c.font = font(l.size); c.textAlign = l.align; c.fillStyle = l.color;
     c.strokeText(l.text, l.x * DPR, l.y * DPR);
@@ -152,7 +152,7 @@ function render2D(dt, now) {
 
 // Draws the engine on `c`, already scaled to the engine's own units (`px` turns screen pixels into them). `motion` holds what the
 // animation has reached: crankDeg, beltTurn, flow, fanAngle, turboAngle, clock, puffs, steam, debris, smoke, sinceBlast, appear, misses. Returns the labels to paint over it.
-function drawEngine(c, { engine, L, now, lay, px, motion }) {
+function drawEngine(c, { engine, L, now, lay, px, motion, milestones = true }) {
   const { rpm, temp, throttle, derate, gear: gearNo } = engine, { crankDeg, flow } = motion;
   const heat = THREE.MathUtils.clamp((temp - 50) / 70, 0, 1);
   const fg = P.foreground, line = mix(fg, P.red, Math.max(0, heat - 0.35) * 1.4);
@@ -181,7 +181,7 @@ function drawEngine(c, { engine, L, now, lay, px, motion }) {
   const order = FIRING_ORDERS[n - 1];
   const phaseOf = i => (((crankDeg - order.indexOf(i) * 720 / n) % 720) + 720) % 720;            // cylinder i in its 720° cycle
   const plenumEnd = end + S / 2 - 0.1;                                // charge air comes into the plenum here
-  const picture = { ...motion, c, px, strokeRect, circle, poly, tube, label, L, now, throttle, derate, gearNo, rpm, heat, fg, line, fill, fill2,
+  const picture = { ...motion, milestones, c, px, strokeRect, circle, poly, tube, label, L, now, throttle, derate, gearNo, rpm, heat, fg, line, fill, fill2,
     coolHot, coolCold, n, banks, end, end2, xR, xF, fanR, coldX, bw, rTop, rBot, exCol, pipeCol, collY, tailY, plenumEnd, fr, phaseOf };
   // A bank layer draws one row of cylinders from x = 0, so it is drawn once for every bank, each moved to its place. What it
   // says about the whole engine goes through `note`, which only the near bank writes.
@@ -205,6 +205,9 @@ function drawEngine(c, { engine, L, now, lay, px, motion }) {
     [xF - 0.2, collY + dy, xF + 0.2, tailY],
     [-S / 2 - 0.25, PLENUM + dy, -S / 2 + 0.15, PLENUM],
   ]);
+  // and no label may sit on a marker
+  const r = px(MARKER_R);
+  labels.markers = markers(picture).map(({ x, y }) => [x - r, y - r, x + r, y + r]);
   return labels;
 }
 
@@ -880,6 +883,35 @@ function drawWreck({ c, px, circle, now, n, fg, debris, smoke, sinceBlast }) {
   }
 }
 
+// The one marker every part with a milestone wears, however many it has passed: a star in a ring. Where it sits on each:
+const MARKER_AT = {
+  bore: ({ bw }) => [-bw / 2, DECK + 0.6],                                   // the first cylinder's wall
+  inj: () => [-1.1, -6.1],                                                   // the top of the first injector
+  turbo: ({ xF, tailY }) => [xF + 0.8, tailY - 0.7],
+  sc: ({ xF }) => [xF + 0.6, -4.35],
+  rad: ({ xR, rTop, rBot }) => [xR, (rTop + rBot) / 2],                     // the middle of the core, clear of its label
+  fan: ({ xR, fanR, rTop, rBot }) => [xR - 1.1 - fanR * 1.7, (rTop + rBot) / 2 - fanR * 0.7],
+  oil: ({ xR }) => [xR - 0.75, 1.75],                                        // its far corner, clear of the pump's label
+  pump: () => [-S / 2 - 1.55, 0.2],
+};
+const MARKER_R = 7;                  // screen pixels, so it reads however small the engine is drawn
+// where the markers are, as { id, x, y }
+const markers = picture => Object.entries(MARKER_AT)
+  .filter(([id]) => milestonesReached(UPGRADES.find(u => u.id === id), picture.L[id], picture.milestones))
+  .map(([id, at]) => { const [x, y] = at(picture); return { id, x, y }; });
+function drawMilestones(picture) {
+  const { c, px, circle, L } = picture, r = px(MARKER_R);
+  for (const { x, y } of markers(picture)) {
+    circle(x, y, r, P.background, P.yellow, 1.5);
+    c.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI / 5 - Math.PI / 2, out = r * (i % 2 ? 0.35 : 0.8);
+      c.lineTo(x + Math.cos(a) * out, y + Math.sin(a) * out);
+    }
+    c.closePath(); c.fillStyle = P.yellow; c.fill();
+  }
+}
+
 // Everything on the engine, back to front; the layers in an inner list make up a bank, and are drawn once for each. Each one draws itself and decides alone whether it shows, so fitting one part can
 // never hide another: tests/engine-drawing.test.js checks that for the whole catalogue.
 const ENGINE_LAYERS = [
@@ -889,5 +921,5 @@ const ENGINE_LAYERS = [
   drawWaterPump, drawAccessoryBelt, [drawTimingBelt],
   drawTailpipe, drawCatAndMuffler, drawWastegate, drawPuffs, drawTurbo, drawBlowOffValve,
   drawFlywheel, drawColdAirIntake, drawSolidMounts,
-  drawGearbox, drawThrottleBody, drawEcu, drawKnockSensor, drawWreck,
+  drawGearbox, drawThrottleBody, drawEcu, drawKnockSensor, drawMilestones, drawWreck,
 ];

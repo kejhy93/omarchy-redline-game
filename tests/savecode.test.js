@@ -106,6 +106,37 @@ test('an import leaves the away clock out', () => {
   assert.deepEqual(read({ seen: 1 }), { refused: 'newer' });
 });
 
+// a save from before milestones, stored or in a code, keeps its old numbers unless it is untouched
+const OLD_RUN = { L: { ...freshLevels(), bore: 30 }, money: 5, earned: 50 };
+
+test('milestones travel as they are, off into a game that has them on and the reverse', () => {
+  const old = runWith({ state: OLD_RUN }).run, fresh = createRun(memoryStore());
+  assert.deepEqual([old.milestones, fresh.milestones], [false, true]);
+  const off = encodeSave(old.snapshot()), on = encodeSave(fresh.snapshot());
+  const { run, store } = runWith({});
+  for (const [code, has] of [[off, false], [on, true], [off, false]]) {
+    run.restore(decodeSave(code).save);
+    assert.deepEqual([run.milestones, createRun(store).milestones], [has, has]);
+  }
+});
+
+test('a rebuild turns milestones on for an imported old run', () => {
+  const run = createRun(memoryStore());
+  run.restore(decodeSave(encodeSave(runWith({ state: { ...OLD_RUN, earned: 2e6 } }).run.snapshot())).save);
+  assert.equal(run.milestones, false);
+  assert.ok(run.rebuild());
+  assert.equal(run.milestones, true);
+});
+
+test('a code that says nothing about milestones is read as a stored save is', () => {
+  const states = [{}, { L: { cyl: 1 } }, { L: { bore: 1 } }, { money: 1 }, { earned: 1 }, { wear: 0.1 }, OLD_RUN];
+  for (const state of states) {
+    const { L: parts, ...rest } = state, { run } = runWith({});
+    run.restore(decodeSave(codeOf(parts ? { parts, ...rest } : rest)).save);
+    assert.equal(run.milestones, runWith({ state }).run.milestones, JSON.stringify(state));
+  }
+});
+
 test('a part the game no longer has stays out of the code', () => {
   const { run } = runWith({ state: { L: { nitrous: 2, bore: 1 } } });
   const { save } = decodeSave(encodeSave(run.snapshot()));
@@ -184,7 +215,7 @@ test('junk is refused', () => {
     { parts: null }, { parts: [1] }, { parts: { cyl: 0 } }, { parts: { cyl: 17 } }, { parts: { bore: 1.5 } }, { parts: { bore: -1 } },
     { parts: { bore: '3' } }, { parts: { bore: 1e9 } }, { parts: { comp: 4 } },
     { faults: 'knock' }, { faults: [1] }, { money: -1 }, { money: null }, { money: '9' }, { earned: -0.1 }, { wear: 1.01 }, { wear: -1 },
-    { temp: 151 }, { temp: null }, { knowhow: 1.5 }, { knowhow: -2 }, { best: -1 }, { best: 'a lot' }, { rebuilt: 1 },
+    { temp: 151 }, { temp: null }, { milestones: 1 }, { milestones: null }, { knowhow: 1.5 }, { knowhow: -2 }, { best: -1 }, { best: 'a lot' }, { rebuilt: 1 },
     { perks: null }, { perks: [1] }, { perks: { tough: 3 } }, { perks: { tough: -1 } }, { perks: { tough: 0.5 } }, { perks: { tough: '1' } },
     { crew: null }, { crew: { repair: 1 } }, { crew: { repairAt: 0.95 } }, { crew: { repairAt: 0.05 } }, { crew: { repairAt: '0.5' } }, { crew: { groups: 'cool' } }, { crew: { groups: [1] } },
     { knowhow: 1e31 }, { knowhow: 1e307 }, { money: 1e101 }, { earned: 1.7e308 }, { best: 1e101 },

@@ -29,24 +29,24 @@ const gearCount = parts => parts.gbox ? 2 + parts.gbox : 0;
 
 // what the engine can do with these parts fitted. What each part adds is in its `effects` in the catalogue (upgrades.js);
 // here is the bare engine, and how the parts that depend on each other combine.
-function stats(parts) {
+function stats(parts, milestones = true) {
   const { cyl, crank, fly, turbo, sc, wg, ic } = EFFECTS, extraCylinders = parts.cyl - 1;
   // a longer crank flexes more: each extra cylinder costs redline, forged crank (or light flywheel) levels win it back
   const redlineRaw = 1800 + crank.redline * parts.crank + fly.redline * parts.fly, crankLoss = 1 - redlineLost(parts.cyl);
   const redline = Math.round(redlineRaw * crankLoss / 10) * 10;
-  const idleRaw = 800 * multiplier('idle', parts);
+  const idleRaw = 800 * multiplier('idle', parts, parts, milestones);
   // boost heat: the turbo (hotter with a wastegate) or the supercharger, cooled by the intercooler
   const turboHeat = (turbo.boostHeat * parts.turbo * (1 + wg.turboHeat * parts.wg) + sc.boostHeat * parts.sc) * (1 + ic.intercooling * parts.ic);
   const boosted = { ...parts, turbo: turboPush(parts) };
   return {
-    tqCyl: 12 * multiplier('torque', boosted),
+    tqCyl: 12 * multiplier('torque', boosted, parts, milestones),
     redline, redlineRaw, crankLoss, idleRaw, idle: Math.min(IDLE_CAP * redline, idleRaw),
     // a forged crank adds flywheel mass, a light flywheel takes it away: how slowly the RPM answers
     inertia: (1 + parts.crank * 0.04 + extraCylinders * 0.05) / (1 + 0.15 * parts.fly),
     // kW shed per °C. Four cooling factors grow level by level against four power factors (bore, injectors, turbo, crank RPM)
-    K: 0.016 * multiplier('cooling', parts) * (1 + 0.5 * extraCylinders),
+    K: 0.016 * multiplier('cooling', parts, parts, milestones) * (1 + 0.5 * extraCylinders),
     turboHeat,
-    heatRatio: (1 + turboHeat) * multiplier('heat', parts),
+    heatRatio: (1 + turboHeat) * multiplier('heat', parts, parts, milestones),
     // past the hot line the ECU cuts RPM over cutSpan °C down to cutFloor; a smarter map cuts later and less
     hot: hotLine(parts), cutSpan: 25 + 10 * parts.ecu, cutFloor: 0.08 + 0.1 * parts.ecu,
   };
@@ -81,12 +81,15 @@ function createEngine(random) {
   // cold start: seconds of cranking left and done, then the flare as it catches; plain RPM (see step); idle hunting
   let crankLeft, crankT, flare, econRpm, hunt, huntGoal, huntTimer;
   let blown = false;                   // it has exploded: it stands still until start()
+  let milestones;                      // whether the parts' milestones count, as start() was told
   let revving;                         // the pedal is down on a running engine
   const stopped = () => ({ rpm: 0, gear: 0, shiftLeft: 0, fuelCut: false });
 
   // cold start: the starter cranks for a moment (longer with more cylinders), then it catches and flares.
-  // `crankScale` stretches the cranking.
-  function start(parts, { temp: coolant = AMBIENT, crankScale = 1 } = {}) {
+  // `crankScale` stretches the cranking. `milestones` says whether the run has them, and must be given: see upgrades.js.
+  function start(parts, { temp: coolant = AMBIENT, crankScale = 1, milestones: counted } = {}) {
+    requireMilestones(counted);
+    milestones = counted;
     crank = stopped(); plainCrank = stopped();
     temp = coolant; throttle = 0; boost = 0; catchMiss = 0;
     derate = 1; losses = {}; torque = 0; power = 0; heatGen = 0; heatOut = 0;
@@ -144,7 +147,7 @@ function createEngine(random) {
   // `holdCrank`: keep cranking for now, up to 3 s in all. Returns what happened, usually nothing: 'caught' (it fired up),
   // 'shift' (a gear went in, up or down), 'upshift' (as well, when it was up from a lower gear), 'blowoff', 'flutter'.
   function step(dt, parts, { rev = false, holdCrank = false } = {}) {
-    const s = stats(parts), events = [];
+    const s = stats(parts, milestones), events = [];
     if (blown) {
       heatOut = s.K * (temp - AMBIENT);
       temp = damp(temp, AMBIENT, 1 / 20, dt);                               // no pump turning, so it cools slowly
@@ -238,7 +241,7 @@ function createEngine(random) {
     // the power and the RPM it would have without the ECU cut, and the power without the faults either
     const uncut = 1 / Math.max(derate, 0.01), full = power / (1 - totalLoss(losses)) * uncut, fullRpm = econRpm * uncut;
     const settle = fitted => {
-      const s = stats(fitted), heat = full * s.heatRatio * (1 + PEDAL_HEAT * throttle) / s.K;
+      const s = stats(fitted, milestones), heat = full * s.heatRatio * (1 + PEDAL_HEAT * throttle) / s.K;
       // the share of the full power still making heat at a coolant temperature
       const share = t => {
         const cut = derateAt(s, t), rpm = fullRpm * cut;
