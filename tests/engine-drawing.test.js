@@ -321,3 +321,17 @@ test('each part with a milestone wears the marker from its first one on, and onl
     assert.equal(stars({ [id]: last }).length, 1, `${id} at ${last}`);
   }
 });
+
+test('the markers leave the radiator\'s label where it was, down to the smallest V', () => {
+  for (const cyl of [1, 8, 12, 16]) for (const unit of [9, 10, 12, 18, 30, 45]) {
+    const { labels } = picture({ ...EVERYTHING, cyl }, 100), scaled = boxes => boxes.map(box => box.map(v => v * unit));
+    const at = avoid => placeLabels(labels.map(l => ({ ...l, x: l.x * unit, y: l.y * unit })), measure, unit, scaled(avoid))
+      .find(l => l.text.startsWith('RADIATOR'));
+    // the markers were measured for a picture at 40 pixels to the unit, so size them for this one
+    const markers = labels.markers.map(([x0, y0, x1, y1]) => {
+      const [x, y, r] = [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 * 40 / unit];
+      return [x - r, y - r, x + r, y + r];
+    });
+    assert.deepEqual(at([...labels.avoid, ...markers]), at(labels.avoid), `${cyl} cylinders at ${unit}px`);
+  }
+});

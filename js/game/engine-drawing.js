@@ -889,9 +889,9 @@ const MARKER_AT = {
   inj: () => [-1.1, -6.1],                                                   // the top of the first injector
   turbo: ({ xF, tailY }) => [xF + 0.8, tailY - 0.7],
   sc: ({ xF }) => [xF + 0.6, -4.35],
-  rad: ({ xR, rTop }) => [xR + 0.8, rTop],
+  rad: ({ xR, rTop, rBot }) => [xR, (rTop + rBot) / 2],                     // the middle of the core, clear of its label
   fan: ({ xR, fanR, rTop, rBot }) => [xR - 1.1 - fanR * 1.7, (rTop + rBot) / 2 - fanR * 0.7],
-  oil: ({ xR }) => [xR + 0.75, 1.75],
+  oil: ({ xR }) => [xR - 0.75, 1.75],                                        // its far corner, clear of the pump's label
   pump: () => [-S / 2 - 1.55, 0.2],
 };
 const MARKER_R = 7;                  // screen pixels, so it reads however small the engine is drawn
