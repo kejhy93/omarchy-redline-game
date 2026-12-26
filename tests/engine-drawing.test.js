@@ -39,11 +39,11 @@ function recordingCanvas() {
 }
 
 // the shapes and the labels drawn for an engine with these parts
-function picture(levels, crankDeg, condition = {}, misses = [], blast = {}) {
+function picture(levels, crankDeg, condition = {}, misses = [], blast = {}, milestones) {
   const parts = { ...freshLevels(), ...levels }, engine = createEngine(() => 0.5), { c, shapes, gradients } = recordingCanvas();
-  engine.start(parts);
+  engine.start(parts, { milestones: true });
   const motion = { crankDeg, beltTurn: crankDeg * Math.PI / 180, flow: 0, fanAngle: 0, turboAngle: 0, clock: 0, puffs: [], steam: [], appear: Array(16).fill(1), misses, ...blast };
-  const labels = drawEngine(c, { engine, L: parts, now: { ...engine.conditions(parts), ...condition }, lay: layout(parts), px: n => n / 40, motion });
+  const labels = drawEngine(c, { engine, L: parts, now: { ...engine.conditions(parts), ...condition }, lay: layout(parts), px: n => n / 40, motion, milestones });
   return { shapes, labels, gradients };
 }
 
@@ -309,4 +309,31 @@ test('on a V no label sits on the far crankshaft or the intake trunk', () => {
     assert.ok(shown.some(l => /SC|TURBO/.test(l.text)));
   }
   assert.equal(placed(8, 30).avoid.length, 0);
+});
+
+test('each part with a milestone wears the marker from its first one on, and only then', () => {
+  const stars = (levels, milestones) => picture(levels, 0, {}, [], {}, milestones).shapes.map(s => JSON.parse(s)).filter(([name, , path, , style]) => name === 'fill' && path.length === 11 && style.fillStyle === PALETTE.yellow);
+  assert.equal(stars({}).length, 0);
+  for (const id of ['bore', 'inj', 'turbo', 'sc', 'rad', 'fan', 'oil', 'pump']) {
+    const [first, , , last] = UPGRADES.find(u => u.id === id).milestones.levels;
+    assert.equal(stars({ [id]: first - 1 }).length, 0, `${id} below ${first}`);
+    assert.equal(stars({ [id]: first }).length, 1, `${id} at ${first}`);
+    assert.equal(stars({ [id]: last }).length, 1, `${id} at ${last}`);
+    const without = picture({ [id]: last }, 0, {}, [], {}, false);
+    assert.deepEqual([without.labels.markers.length, stars({ [id]: last }, false).length], [0, 0], `${id} in a run without milestones`);
+  }
+});
+
+test('the markers leave the radiator\'s label where it was, down to the smallest V', () => {
+  for (const cyl of [1, 8, 12, 16]) for (const unit of [9, 10, 12, 18, 30, 45]) {
+    const { labels } = picture({ ...EVERYTHING, cyl }, 100), scaled = boxes => boxes.map(box => box.map(v => v * unit));
+    const at = avoid => placeLabels(labels.map(l => ({ ...l, x: l.x * unit, y: l.y * unit })), measure, unit, scaled(avoid))
+      .find(l => l.text.startsWith('RADIATOR'));
+    // the markers were measured for a picture at 40 pixels to the unit, so size them for this one
+    const markers = labels.markers.map(([x0, y0, x1, y1]) => {
+      const [x, y, r] = [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 * 40 / unit];
+      return [x - r, y - r, x + r, y + r];
+    });
+    assert.deepEqual(at([...labels.avoid, ...markers]), at(labels.avoid), `${cyl} cylinders at ${unit}px`);
+  }
 });

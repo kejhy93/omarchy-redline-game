@@ -23,8 +23,11 @@ function update(dt) {
   noticeFaults();
   wearEngine(dt);
   income.earn(dt, engine, run);
-  // no toast or sound: it can act every few moments. A row it maxes folds away like any other
-  for (const u of crewChief.step(dt, run, engine.temp)) if (isMaxed(u, run.parts)) fadeFrom[u.id] = performance.now();
+  // no toast or sound for a purchase, as it can act every few moments: only a milestone is announced. A row it maxes
+  // folds away like any other
+  const before = run.parts, bought = crewChief.step(dt, run, engine.temp);
+  for (const u of bought) if (isMaxed(u, run.parts)) fadeFrom[u.id] = performance.now();
+  announceCrewMilestones(bought, before);
   score = run.earned;
   const pts = run.rebuildPoints;
   if (rebuildSeen >= 0 && pts > rebuildSeen) {

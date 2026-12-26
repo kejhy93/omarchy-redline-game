@@ -18,7 +18,7 @@ function collectAway(run, now) {
   if (!Number.isFinite(seen) || seen <= 0 || seen >= now || run.exploded) return null;
   const seconds = (now - seen) / 1000, share = perkValue('awayPay', run.perks);
   const paid = share ? Math.min(seconds, perkValue('awayTime', run.perks) * 3600) : 0;
-  const { income, temp } = settleIdle(run.parts, run.bonus), dollars = income * share * paid;
+  const { income, temp } = settleIdle(run.parts, run.bonus, run.milestones), dollars = income * share * paid;
   if (dollars > 0) run.earn(dollars);
   return { seconds, paid, dollars, temp };
 }

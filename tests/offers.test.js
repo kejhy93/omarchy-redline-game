@@ -11,7 +11,7 @@ function shop(levels = {}, money = 0, rev = 0) {
   const store = memoryStore();
   store.set('state', { L: levels, money });
   const run = createRun(store), engine = createEngine(() => 0.5);
-  engine.start(run.parts);
+  engine.start(run.parts, { milestones: true });
   for (let i = 0; i < rev * 120; i++) engine.step(1 / 120, run.parts, { rev: true });
   return { run, engine, offer: id => shopOffers(run, engine).find(o => o.part.id === id) };
 }

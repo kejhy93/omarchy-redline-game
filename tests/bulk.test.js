@@ -15,7 +15,7 @@ function shop(levels = {}, money = 0, { rebuilt = true, faults = [] } = {}) {
   store.set('state', { L: levels, money, faults });
   store.set('rebuilt', rebuilt);
   const run = createRun(store), engine = createEngine(() => 0.5);
-  engine.start(run.parts);
+  engine.start(run.parts, { milestones: true });
   return { run, engine, offers: step => shopOffers(run, engine, step), offer: (id, step) => shopOffers(run, engine, step).find(o => o.part.id === id) };
 }
 // what `n` levels cost, added up one price at a time
@@ -133,7 +133,7 @@ test('cooling says what the batch would take off', () => {
 
 test('a batch that would cross the hot line shows the temperature it would settle at, in red', () => {
   const { run, offer } = shop({}, 520), { levels, figure } = offer('bore', Infinity);
-  const after = settleIdle(levelsUp(part('bore'), run.parts, levels).parts);
+  const after = settleIdle(levelsUp(part('bore'), run.parts, levels).parts, 1, true);
   assert.ok(after.overheats);
   assert.equal(figure.tone, 'cross');
   assert.match(figure.text, new RegExp(`^overheats ${Math.ceil(after.temp)}°, \\+\\$[\\d.]+/s$`));
@@ -142,10 +142,10 @@ test('a batch that would cross the hot line shows the temperature it would settl
 
 test('over the hot line already, a figure says overheats as before; a batch that cools it under shows a payback', () => {
   const levels = { bore: 14 }, { run, offer } = shop(levels, 1e7);
-  assert.ok(settleIdle(run.parts).overheats);
+  assert.ok(settleIdle(run.parts, 1, true).overheats);
   assert.equal(offer('bore', 10).figure.tone, 'hot');
   const cooled = offer('rad', 100);
-  assert.ok(!settleIdle(levelsUp(part('rad'), run.parts, cooled.levels).parts).overheats);
+  assert.ok(!settleIdle(levelsUp(part('rad'), run.parts, cooled.levels).parts, 1, true).overheats);
   assert.match(cooled.figure.text, /^\+\$.+\/s · /);
   assert.equal(cooled.figure.tone, 'gain');
 });
@@ -154,10 +154,10 @@ test('every batch of every part is marked exactly when it crosses the line', () 
   const builds = [{}, { bore: 9 }, { cyl: 4, bore: 30, turbo: 5, rad: 12, fan: 5 }, { cyl: 8, bore: 20, cam: 25, crank: 5, throttle: 1, rad: 14 }, { cyl: 3, sc: 4, inj: 8, rad: 6, spark: 3 }];
   let marked = 0;
   for (const levels of builds) for (const step of BUY_STEPS) {
-    const { run, offers } = shop(levels, 1e6), under = !settleIdle(run.parts).overheats;
+    const { run, offers } = shop(levels, 1e6), under = !settleIdle(run.parts, 1, true).overheats;
     for (const o of offers(step)) {
       if (o.status !== 'open') continue;
-      const crosses = under && settleIdle(levelsUp(o.part, run.parts, o.levels).parts).overheats;
+      const crosses = under && settleIdle(levelsUp(o.part, run.parts, o.levels).parts, 1, true).overheats;
       assert.equal(o.figure?.tone === 'cross', crosses, `${o.part.id} ×${step} ${JSON.stringify(levels)}`);
       if (crosses) marked++;
     }
