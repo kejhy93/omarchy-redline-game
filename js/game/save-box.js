@@ -91,7 +91,8 @@ function reviewCode() {
   const mine = run.snapshot(), money = v => v === null ? '—' : formatScore(v);
   for (const [id, of] of [['save-mine', mine], ['save-theirs', save]]) {
     const cells = document.querySelectorAll(`#save-compare .${id}`);
-    [money(of.earned), of.knowhow < 1e6 ? String(of.knowhow) : fmt(of.knowhow), money(of.best)].forEach((value, i) => { cells[i].textContent = value; });
+    [money(of.earned), of.knowhow < 1e6 ? String(of.knowhow) : fmt(of.knowhow),
+      String(Object.values(of.perks).reduce((sum, level) => sum + level, 0)), money(of.best)].forEach((value, i) => { cells[i].textContent = value; });
   }
   saveStep('confirm');
 }

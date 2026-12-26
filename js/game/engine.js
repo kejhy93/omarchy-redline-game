@@ -95,6 +95,9 @@ function createEngine(random) {
     blown = false; revving = false;
   }
 
+  // Takes the coolant towards `to` °C by as much as `seconds` of idling would, for time that was never stepped.
+  function rest(to, seconds) { temp = to + (temp - to) * Math.exp(-seconds / COOLANT_LAG); }
+
   // The engine explodes: it stops dead, makes nothing and only cools down, until the next start().
   function blowUp() {
     blown = true; revving = false;
@@ -249,7 +252,7 @@ function createEngine(random) {
   }
 
   return {
-    start, step, blowUp, conditions, coolingGain,
+    start, step, rest, blowUp, conditions, coolingGain,
     get rpm() { return crank.rpm; },
     get temp() { return temp; },            // coolant, °C
     get throttle() { return throttle; },    // 0..1, after the lag

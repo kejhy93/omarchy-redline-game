@@ -1,13 +1,14 @@
 'use strict';
 
-// ---- the save code: a run, know-how and best as text, to back up or move to another browser -------
+// ---- the save code: a run, know-how, perks, crew settings and best as text, to back up or move to another browser -------
 // The same text goes on the clipboard and into the file: REDLINE:<version>:<body>:<checksum>. Every version of the game
 // must keep that envelope, so that an older one can tell a damaged code from a newer one; only the body (today base64 of
 // JSON) may change with the version, and never to hold a colon, a space, a backtick or '>'. A code comes from outside the
 // game, so reading one trusts nothing: every field is checked, and a code is either taken whole or refused. Uses the parts catalogue (upgrades.js), the
-// faults (faults.js) and TEMP_MAX (engine.js). Runs without a browser: see tests/savecode.test.js.
+// faults (faults.js), the
+// perks (perks.js), the crew chief's settings (crew.js) and TEMP_MAX (engine.js). Runs without a browser: see tests/savecode.test.js.
 
-const SAVE_VERSION = 1;              // raise it when a part's max goes up or a saved value changes its meaning
+const SAVE_VERSION = 1;              // raise it when a part's or perk's max goes up or a saved value changes its meaning
 const CODE_PREFIX = 'REDLINE:';
 const CODE_SHAPE = /^REDLINE:([1-9]\d*):([^:]*):([0-9a-f]{8})$/;   // version, body, checksum
 // what chat apps add around a pasted code: line breaks, invisible spaces, backticks and '>' quoting
@@ -32,6 +33,9 @@ const need = (ok, value) => ok ? value : refuse('junk');
 const isRecord = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const amount = v => need(Number.isFinite(v) && v >= 0, v);
 const dollars = v => need(amount(v) <= MAX_AMOUNT, v);
+const flag = v => need(typeof v === 'boolean', v);
+// every key of a record must be one this version knows: another would be lost, so it counts as newer
+const onlyKnown = (value, known) => { if (Object.keys(need(isRecord(value), value)).some(key => !Object.hasOwn(known, key))) refuse('newer'); };
 
 function checkParts(value) {
   need(isRecord(value));
@@ -50,6 +54,26 @@ function checkFaults(value) {
   return value;
 }
 
+function checkPerks(value) {
+  const levels = { ...perkLevels(null) };
+  onlyKnown(value, levels);
+  for (const [id, level] of Object.entries(value)) {
+    levels[id] = need(Number.isInteger(level) && level >= 0 && level <= PERKS.find(p => p.id === id).costs.length, level);
+  }
+  return levels;
+}
+
+function checkCrew(value) {
+  const start = crewSettings(null);
+  onlyKnown(value, start);
+  const crew = { ...start, ...value };
+  [crew.repair, crew.cool, crew.buy].forEach(flag);
+  need(Number.isFinite(crew.repairAt) && crew.repairAt >= REPAIR_AT_MIN && crew.repairAt <= REPAIR_AT_MAX);
+  need(Array.isArray(crew.groups) && crew.groups.every(id => typeof id === 'string'));
+  if (crew.groups.some(id => !GROUPS.some(g => g.id === id))) refuse('newer');
+  return crew;
+}
+
 // Everything a code carries, by the name run.snapshot() and run.restore() give it. `check` returns the value or refuses
 // it; `missing` is what a code from before the field gets; `cap` is the most an export writes, for a number with a
 // ceiling. A new saved value needs a line here and in those two.
@@ -62,8 +86,10 @@ const SAVE_FIELDS = {
   wear: { check: v => need(amount(v) <= 1, v), missing: () => 0 },
   temp: { check: v => need(amount(v) <= TEMP_MAX, v), missing: () => undefined },  // coolant °C; none for a cold engine
   knowhow: { check: v => need(Number.isInteger(v) && v >= 0 && v <= MAX_KNOWHOW, v), missing: () => 0, cap: MAX_KNOWHOW },
+  perks: { check: checkPerks, missing: () => perkLevels(null) },
+  crew: { check: checkCrew, missing: () => crewSettings(null) },
   best: { check: v => v === null ? v : dollars(v), missing: () => null, cap: MAX_AMOUNT },
-  rebuilt: { check: v => need(typeof v === 'boolean', v), missing: () => false },
+  rebuilt: { check: flag, missing: () => false },
 };
 
 // `save`: run.snapshot()
@@ -86,9 +112,7 @@ function decodeSave(text) {
     if (checksum(`${version}:${body}`) !== sum) refuse('damaged');
     if (Number(version) > SAVE_VERSION) refuse('newer');
     const data = JSON.parse(atob(body));
-    need(isRecord(data));
-    // a field this version doesn't know would be lost, so it counts as newer too
-    if (Object.keys(data).some(key => !Object.hasOwn(SAVE_FIELDS, key))) refuse('newer');
+    onlyKnown(data, SAVE_FIELDS);
     return { save: Object.fromEntries(Object.entries(SAVE_FIELDS).map(([name, { check, missing }]) =>
       [name, Object.hasOwn(data, name) ? check(data[name]) : missing()])) };
   } catch (error) {

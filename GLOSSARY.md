@@ -52,7 +52,7 @@ Asking the engine for revs: holding the pedal (the REV button, Space or the mous
 _Avoid_: Throttle (that is how far the pedal has got, after its lag)
 
 **REV toggle**:
-One press keeps REV on for 20 seconds, past the hot line too; another press switches it off.
+One press keeps REV on for 20 seconds (longer with its perk), past the hot line too; another press switches it off.
 _Avoid_: Latch, auto-clicker
 
 **REV bonus**:
@@ -69,6 +69,14 @@ _Avoid_: Earned (that is the run's total so far)
 **Idle income**:
 The income the engine settles at when left alone: neutral, warmed up, at whatever RPM the ECU leaves it. It follows from the parts alone.
 _Avoid_: Passive income
+
+**Away**:
+The time the game is hidden, closed or the computer asleep, even if it was paused before. A pause or a title screen left on show is not away.
+_Avoid_: Offline, AFK
+
+**Away pay**:
+The share of idle income paid for time away, up to a number of hours. Both are perks, and without the first there is none.
+_Avoid_: Offline earnings
 
 **Payback time**:
 How long the gain in idle income from a purchase, one level or a batch, takes to pay back its price. A gain that leaves the engine past the hot line has none.
@@ -106,7 +114,20 @@ Trading the current run for know-how and starting a new one.
 _Avoid_: Prestige, reset
 
 **Know-how**:
-What rebuilding gives: a permanent bonus on all income that carries over to every later run.
+What rebuilding gives, and what perks cost. Only unspent know-how raises income, and it carries over to every later run.
+_Avoid_: Prestige points, skill points
+
+**Workshop**:
+The panel where know-how is spent on perks. It opens at any time.
+_Avoid_: Shop (that is where parts are bought with money)
+
+**Perk**:
+A lasting improvement bought with know-how, at a level. It applies to every run until everything is scrapped, and it can't be sold back.
+_Avoid_: Upgrade, part (those are bought with money and belong to a run)
+
+**Crew chief**:
+The workshop's three perks that act while the game runs: auto-repair, auto-cooling and auto-buy, each with its own switch. It does nothing for a blown engine.
+_Avoid_: Autopilot, bot
 
 **Best**:
 The most ever earned in one run.
@@ -116,7 +137,7 @@ The line saying what to do next, with a warning under it while the engine is hot
 _Avoid_: Tutorial, hint
 
 **Save code**:
-The run, know-how and Best as one piece of text, copied or kept in a file, to back a save up or move it to another browser. Importing one replaces all three; settings are not in it.
+The run, know-how, perks, crew settings and Best as one piece of text, copied or kept in a file, to back a save up or move it to another browser. Importing one replaces them all, and pays nothing for the time since it was made; the settings in Settings are not in it.
 _Avoid_: Backup (the game keeps none), export file
 
 **Seeded game**:

@@ -4,9 +4,9 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
-const source = ['engine.js', 'upgrades.js', 'faults.js', 'run.js', 'savecode.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { createRun, memoryStore, encodeSave, decodeSave, freshLevels, SAVE_FIELDS, SAVE_VERSION, CODE_LIMIT, UPGRADES } = vm.runInNewContext(
-  `${source}\n;({ createRun, memoryStore, encodeSave, decodeSave, freshLevels, SAVE_FIELDS, SAVE_VERSION, CODE_LIMIT, UPGRADES })`, { btoa, atob });
+const source = ['engine.js', 'upgrades.js', 'faults.js', 'perks.js', 'crew.js', 'run.js', 'savecode.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
+const { createRun, memoryStore, encodeSave, decodeSave, freshLevels, SAVE_FIELDS, SAVE_KEYS, SAVE_VERSION, CODE_LIMIT, UPGRADES, PERKS, perkLevels, crewSettings } = vm.runInNewContext(
+  `${source}\n;({ createRun, memoryStore, encodeSave, decodeSave, freshLevels, SAVE_FIELDS, SAVE_KEYS, SAVE_VERSION, CODE_LIMIT, UPGRADES, PERKS, perkLevels, crewSettings })`, { btoa, atob });
 
 const plain = value => JSON.parse(JSON.stringify(value));
 // the envelope written out again here, so that a change to it can't pass unnoticed
@@ -26,9 +26,11 @@ const late = () => runWith({
   state: { L: { ...freshLevels(), cyl: 16, bore: 300, turbo: 40, crank: 90, throttle: 1, gbox: 60 }, faults: ['knock', 'float'],
     money: 1.234567890123456e50, earned: 8.9e90, wear: 0.4375, temp: 97.25 },
   knowhow: 4e29, best: 1e100, rebuilt: true,
+  perks: { revTime: 3, tough: 2, awayPay: 4, awayTime: 1, autoRepair: 1, autoCool: 1, autoBuy: 1 },
+  crew: { repair: false, cool: false, buy: false, repairAt: 0.85, groups: ['block', 'cool'] },
 });
 
-test('a code carries the run, know-how and best over exactly, however large', () => {
+test('a code carries the run, know-how, perks, crew settings and best over exactly, however large', () => {
   const { run } = late(), sent = run.snapshot(97.25);
   const { save, refused } = decodeSave(encodeSave(sent));
   assert.equal(refused, undefined);
@@ -49,6 +51,59 @@ test('the code is of the run as it is now, not as it was last saved', () => {
   run.earn(500);
   const { save } = decodeSave(encodeSave(run.snapshot()));
   assert.deepEqual([save.money, save.earned, save.best], [500, 500, 500]);
+});
+
+// the saved keys a code leaves behind, and why
+const NOT_IN_A_CODE = {
+  seen: 'the time the game was last there: an import restarts that clock, so it pays nothing for the time since the export',
+};
+const EXPORTED_AS = { L: 'parts' };           // the saved state's fields a code calls something else
+
+test('everything a run saves is in the code, or listed as left out', () => {
+  const kept = memoryStore(), written = new Set();
+  const run = createRun({ ...kept, set: (key, value) => { written.add(key); kept.set(key, value); } });
+  run.earn(1);                                                  // so that best is written too
+  run.save(50);                                                 // with a temperature, or JSON drops the field
+  run.stamp(1);
+  const keys = [...new Set([...SAVE_KEYS, ...written])].filter(key => key !== 'state');
+  for (const key of [...keys, ...Object.keys(kept.get('state')).map(key => EXPORTED_AS[key] ?? key)]) {
+    assert.ok(Object.hasOwn(SAVE_FIELDS, key) !== Object.hasOwn(NOT_IN_A_CODE, key), `the saved ${key} must be in SAVE_FIELDS, or explained in NOT_IN_A_CODE`);
+  }
+});
+
+// a field that is listed but not restored would pass the test above
+test('every field of the code is restored, not only listed', () => {
+  const full = late().run.snapshot(97.25), fresh = createRun(memoryStore()).snapshot();
+  for (const name of Object.keys(SAVE_FIELDS)) assert.notDeepEqual(plain(full[name] ?? null), plain(fresh[name] ?? null), `late() must set ${name} apart from a new run`);
+  const other = createRun(memoryStore());
+  other.restore(decodeSave(encodeSave(full)).save);
+  assert.deepEqual(plain(other.snapshot(97.25)), plain(full));
+});
+
+test('an old code does not give the know-how back while the perks stay', () => {
+  const { run, store } = runWith({ knowhow: 100, rebuilt: true });
+  const before = encodeSave(run.snapshot());
+  assert.deepEqual(plain(run.buyPerk(PERKS.find(p => p.id === 'tough'))), {});
+  assert.deepEqual([run.knowhow, run.perks.tough], [60, 1]);
+  run.restore(decodeSave(before).save);
+  for (const r of [run, createRun(store)]) assert.deepEqual([r.knowhow, r.perks.tough], [100, 0]);
+});
+
+test('a code without perks or crew settings gets none, and the crew as it starts', () => {
+  const { run } = runWith({ perks: { tough: 2 }, crew: { repair: false, groups: ['cool'] } });
+  run.restore(decodeSave(codeOf({ knowhow: 7 })).save);
+  assert.deepEqual(plain([run.perks, run.crew]), plain([perkLevels(null), crewSettings(null)]));
+  assert.deepEqual(read({ crew: { repairAt: 0.3 } }).save.crew, plain({ ...crewSettings(null), repairAt: 0.3 }));
+  assert.equal(read({ perks: { tough: 1 } }).save.perks.awayPay, 0);
+});
+
+test('an import leaves the away clock out', () => {
+  const { run, store } = runWith({ state: { earned: 1 }, seen: 1000 });
+  const code = encodeSave(run.snapshot());
+  assert.ok(!atob(code.split(':')[2]).includes('seen'));
+  run.restore(decodeSave(code).save);
+  assert.equal(store.get('seen', null), 1000);                 // the page restarts it: restartAwayClock()
+  assert.deepEqual(read({ seen: 1 }), { refused: 'newer' });
 });
 
 test('a part the game no longer has stays out of the code', () => {
@@ -84,7 +139,8 @@ test('a code wrapped over lines still reads, and an older one gets the defaults'
 });
 
 test('a code from a newer version is refused as newer', () => {
-  for (const data of [{ perks: {} }, { parts: { nitrous: 1 } }, { faults: ['rodknock'] }]) {
+  for (const data of [{ nitrous: 1 }, { parts: { nitrous: 1 } }, { faults: ['rodknock'] }, { perks: { headstart: 1 } },
+    { crew: { sweep: true } }, { crew: { groups: ['nitro'] } }]) {
     assert.deepEqual(read(data), { refused: 'newer' }, JSON.stringify(data));
   }
   // known by the envelope alone, whatever a later version puts in the body
@@ -129,6 +185,8 @@ test('junk is refused', () => {
     { parts: { bore: '3' } }, { parts: { bore: 1e9 } }, { parts: { comp: 4 } },
     { faults: 'knock' }, { faults: [1] }, { money: -1 }, { money: null }, { money: '9' }, { earned: -0.1 }, { wear: 1.01 }, { wear: -1 },
     { temp: 151 }, { temp: null }, { knowhow: 1.5 }, { knowhow: -2 }, { best: -1 }, { best: 'a lot' }, { rebuilt: 1 },
+    { perks: null }, { perks: [1] }, { perks: { tough: 3 } }, { perks: { tough: -1 } }, { perks: { tough: 0.5 } }, { perks: { tough: '1' } },
+    { crew: null }, { crew: { repair: 1 } }, { crew: { repairAt: 0.95 } }, { crew: { repairAt: 0.05 } }, { crew: { repairAt: '0.5' } }, { crew: { groups: 'cool' } }, { crew: { groups: [1] } },
     { knowhow: 1e31 }, { knowhow: 1e307 }, { money: 1e101 }, { earned: 1.7e308 }, { best: 1e101 },
   ];
   for (const data of bad) assert.deepEqual(read(data), { refused: 'junk' }, JSON.stringify(data));
@@ -139,7 +197,7 @@ test('junk is refused', () => {
 
 test('prototype keys are refused and pollute nothing', () => {
   for (const json of ['{"__proto__":{"money":5}}', '{"constructor":1}',
-    '{"parts":{"__proto__":{"cyl":9}}}', '{"parts":{"toString":1}}']) {
+    '{"parts":{"__proto__":{"cyl":9}}}', '{"parts":{"toString":1}}', '{"perks":{"__proto__":{"tough":2}}}', '{"crew":{"constructor":1}}']) {
     assert.equal(decodeSave(codeOf(json)).refused, 'newer', json);
   }
   assert.equal({}.money, undefined);

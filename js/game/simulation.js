@@ -23,6 +23,8 @@ function update(dt) {
   noticeFaults();
   wearEngine(dt);
   income.earn(dt, engine, run);
+  // no toast or sound: it can act every few moments. A row it maxes folds away like any other
+  for (const u of crewChief.step(dt, run, engine.temp)) if (isMaxed(u, run.parts)) fadeFrom[u.id] = performance.now();
   score = run.earned;
   const pts = run.rebuildPoints;
   if (rebuildSeen >= 0 && pts > rebuildSeen) {
@@ -32,10 +34,13 @@ function update(dt) {
   rebuildSeen = pts;
 
   if (wasPressed('bulk')) setBuyStep(nextStep(buyStep));    // before the buys, which then go by the new step
-  UPGRADES.forEach((u, i) => { if (wasPressed(`buy_${u.id}`)) buy(i, shiftedBuys[u.id]); });
+  if (wasPressed('workshop')) showWorkshop(!workshopOpen());
+  // with the workshop open the number keys are its own, and no part is bought by key
+  if (workshopOpen()) PERKS.forEach((_, i) => { if (wasPressed(`perk_${i}`) && !crewTabShown()) buyPerk(i); });
+  else UPGRADES.forEach((u, i) => { if (wasPressed(`buy_${u.id}`)) buy(i, shiftedBuys[u.id]); });
   if (wasPressed('repair')) requestRepair();
   if (wasPressed('rebuild')) requestRebuild();
-  if (wasPressed('settings')) $('settings').classList.toggle('show');
+  if (wasPressed('settings')) toggleSettings();
 
   if (!run.exploded && engine.temp > hotLine(run.parts) + 3) {
     alarmTimer -= dt;

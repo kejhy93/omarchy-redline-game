@@ -3,6 +3,7 @@
 function draw(dt) {
   clock += dt;
   advanceToasts();
+  awayClock.tick(Date.now());
   const { rpm, throttle } = engine, L = run.parts;
   // worked out once, for the sound and the drawing alike; the wear is the run's, not the engine's
   const now = { ...engine.conditions(L), wear: run.wear, exploded: run.exploded };
@@ -19,6 +20,8 @@ function draw(dt) {
   _setText($('money'), '$' + fmt(run.money));
   _setText($('rate'), `$${fmt(income.rate)} / s${revBonus(engine, L) > 1 ? `  ·  REV ×${REV_BONUS}` : ''}${run.knowhow ? `  ·  ×${run.bonus.toFixed(1)} know-how` : ''}`);
   _setText($('sound-btn'), _muted ? 'OFF' : 'ON');
+  _setText($('confirm-btn'), confirmPerks ? 'ON' : 'OFF');
+  if (state !== 'playing') dropPerkConfirm();           // paused: the first press is forgotten
   const guided = guideOn(guidePref, run.rebuilt);
   _setText($('guide-btn'), guided ? 'ON' : 'OFF');
   document.body.classList.toggle('guided', guided && state !== 'title');
@@ -35,7 +38,7 @@ function draw(dt) {
   toggle.classList.toggle('locked', !L.throttle || now.exploded);
   toggle.classList.toggle('on', revToggle.on);
   toggle.classList.toggle('hot', revToggle.on && now.overheating);
-  _setText($('rev-toggle-sub'), revToggle.on ? `${Math.ceil(revToggle.left)}s left` : `${REV_TOGGLE_SECONDS}s · key '`);
+  _setText($('rev-toggle-sub'), revToggle.on ? `${Math.ceil(revToggle.left)}s left` : `${run.revSeconds}s · key '`);
   shopTimer -= dt;
-  if (shopTimer <= 0) { shopTimer = 0.12; refreshShop(); }
+  if (shopTimer <= 0) { shopTimer = 0.12; refreshShop(); refreshWorkshop(); }
 }
