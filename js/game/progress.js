@@ -19,6 +19,32 @@ function reset() {
   $('start-word').textContent = resumed ? 'to fire it back up' : 'to start the engine';
 }
 
+// ---- away: the clock that pays for time the game was not there (away.js) ----
+const awayClock = createAwayClock(run, welcomeBack);
+
+// Pays for the time since the last visit, and follows the page from here on. A seeded game never pays.
+function startAwayClock() {
+  if (FIXED_SEED) return;
+  document.addEventListener('visibilitychange', () => document.hidden ? awayClock.leave(Date.now()) : awayClock.comeBack(Date.now()));
+  addEventListener('pagehide', () => awayClock.leave(Date.now()));
+  addEventListener('pageshow', () => { if (!document.hidden) awayClock.comeBack(Date.now()); });   // back from the page cache
+  awayClock.open(Date.now(), document.hidden);
+}
+
+// for a loaded or imported save: no time before now is paid for
+const restartAwayClock = () => awayClock.restart(Date.now());
+
+function welcomeBack(found) {
+  engine.rest(found.temp, found.seconds);
+  if (found.dollars) score = run.earned;
+  persist();                           // at once: starting a round reloads the save
+  const text = awaySummary(found);
+  if (!text) return;
+  if (state !== 'title') return notify(text);   // queued, so a rebuild toast can't swallow it
+  $('away').textContent = text;
+  $('away').hidden = false;
+}
+
 function startEngine(options) {
   revToggle.off();                     // a new, reloaded or repaired engine isn't revving by itself
   engine.start(run.parts, options);

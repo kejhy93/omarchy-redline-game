@@ -3,6 +3,7 @@
 function draw(dt) {
   clock += dt;
   advanceToasts();
+  awayClock.tick(Date.now());
   const { rpm, throttle } = engine, L = run.parts;
   // worked out once, for the sound and the drawing alike; the wear is the run's, not the engine's
   const now = { ...engine.conditions(L), wear: run.wear, exploded: run.exploded };
