@@ -101,4 +101,4 @@ body.guided #guide { display: block; }
 .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
 #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 18px; text-align: left; }
 /* narrow windows: the two HUD buttons side by side would wrap the money line, so they stack and Settings opens under them */
-@media (max-width: 1100px) { #hud-buttons { flex-direction: column; gap: 4px; } #settings { top: 86px; } }
+@media (max-width: 1140px) { #hud-buttons { flex-direction: column; gap: 4px; } #settings { top: 86px; } }
