@@ -12,9 +12,8 @@ Shell variables last for one command, so use the printed path, written out, from
 
 | File | Written by |
 |---|---|
-| `issue-<n>.md` | the implementer |
-| `issue-<n>-review.md` | the reviewer |
-| `scripts/issue-<n>/` | both, for that issue |
+| `issue-<n>.md`, `scripts/issue-<n>/` | the implementer |
+| `issue-<n>-review.md`, `scripts/issue-<n>-review/` | the reviewer |
 
 The folder is local and ignores itself in git: the repo is public, so its paths and contents stay out of commits and PR text. Notes stay after the issue closes.
 
@@ -49,7 +48,7 @@ What looked right and was not, dead ends, and why.
 Numbers, with the build and script behind them.
 
 ## Scripts
-Reusable test or measurement scripts, copied to `<notes>/scripts/issue-<n>/`, each with a command that runs as pasted.
+Reusable test or measurement scripts, copied to `<notes>/scripts/issue-<n>/` (`mkdir -p` it first), each with a command that runs as pasted.
 
 ## Open
 Loose ends, older problems seen, questions for the owner.
@@ -65,7 +64,7 @@ PR #<pr>, at commit <hash>
 What was checked and how, what held, what broke.
 
 ## Measured
-The reviewer's own numbers and scripts, beside the implementer's.
+The reviewer's own numbers, beside the implementer's, and its scripts in `<notes>/scripts/issue-<n>-review/` (`mkdir -p` it first).
 
 ## Unchecked
 What is still open, and older problems seen.
