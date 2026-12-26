@@ -66,11 +66,15 @@ function showBest() {
   _setText($('best'), best === null ? '—' : formatScore(best));
 }
 
+const crewChief = createCrewChief();
+
 // Wears the engine for dt seconds of heat, with a warning on the way and a bang at the end.
 const WEAR_WARNINGS = [0.5, 0.75, 0.9];
 function wearEngine(dt) {
   const before = run.wear;
-  if (run.wearDown(wearRate(run.parts, engine.temp) * dt)) return explode();
+  if (crewChief.wear(run, wearRate(run.parts, engine.temp) * dt)) return explode();
+  if (run.wear < before) forgetNotices('wear');                        // the crew chief repaired it
+  if (crewChief.repairs(run)) return;                                  // no need to warn: it is looked after
   const passed = WEAR_WARNINGS.findLast(at => before < at && run.wear >= at);
   if (passed) notify(`Engine ${Math.round(passed * 100)}% worn · repair it with ${REPAIR_KEY} before it blows`, 'wear');
 }

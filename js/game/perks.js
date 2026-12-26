@@ -14,6 +14,10 @@ const PERKS = [
   // the share of idle income paid while away, and for how many hours at most (away.js)
   { id: 'awayPay', name: 'Away pay', costs: [20, 50, 150, 400], values: [0, 0.25, 0.5, 0.75, 1], effect: share => share === 0.25 ? '25% idle $, 2 h away' : `${share * 100}% idle $ while away` },
   { id: 'awayTime', name: 'Longer away pay', costs: [50, 150, 400], values: [2, 4, 8, 12], effect: h => `paid for up to ${h} h away`, needs: { id: 'awayPay' } },
+  // the crew chief's jobs, each off or on: see crew.js
+  { id: 'autoRepair', name: 'Auto-repair', costs: [20], values: [false, true], effect: () => 'repairs by itself' },
+  { id: 'autoCool', name: 'Auto-cooling', costs: [60], values: [false, true], effect: () => 'buys cooling when hot', needs: { id: 'autoRepair' } },
+  { id: 'autoBuy', name: 'Auto-buy', costs: [200], values: [false, true], effect: () => 'buys ticked groups', needs: { id: 'autoCool' } },
 ];
 
 // the level of every perk in a save, leaving out junk and any the game no longer has

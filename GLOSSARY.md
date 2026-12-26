@@ -125,6 +125,10 @@ _Avoid_: Shop (that is where parts are bought with money)
 A lasting improvement bought with know-how, at a level. It applies to every run until everything is scrapped, and it can't be sold back.
 _Avoid_: Upgrade, part (those are bought with money and belong to a run)
 
+**Crew chief**:
+The workshop's three perks that act while the game runs: auto-repair, auto-cooling and auto-buy, each with its own switch. It does nothing for a blown engine.
+_Avoid_: Autopilot, bot
+
 **Best**:
 The most ever earned in one run.
 

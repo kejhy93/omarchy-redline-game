@@ -102,3 +102,16 @@ body.guided #guide { display: block; }
 .key { color: var(--accent); }
 .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
 #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 18px; text-align: left; }
+/* the workshop's two tabs: the perks, and the crew chief's controls */
+#workshop-tabs { display: flex; gap: 6px; margin: 0 auto 0 12px; }
+#workshop-tabs button, #crew button { font: inherit; font-size: 12px; letter-spacing: 1px; color: color-mix(in srgb, var(--foreground) 60%, var(--background)); background: none; border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+#workshop-tabs button.on, #crew button.on { color: var(--foreground); border-color: var(--g, var(--accent)); background: color-mix(in srgb, var(--g, var(--accent)) 22%, var(--background)); }
+#crew button:disabled, #crew input:disabled { opacity: .45; cursor: default; }
+#crew { display: none; flex-direction: column; gap: 6px; font-size: 14px; }
+#workshop.crew #crew { display: flex; }
+#workshop.crew #perks, #workshop.crew #perks-note { display: none; }
+#crew label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#crew label span { display: flex; align-items: center; gap: 8px; }
+#crew input[type=range] { accent-color: var(--accent); width: 160px; }
+#crew output { width: 4ch; text-align: right; }
+#crew-groups { display: flex; flex-wrap: wrap; gap: 4px; }
