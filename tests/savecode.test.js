@@ -9,8 +9,14 @@ const { createRun, memoryStore, encodeSave, decodeSave, freshLevels, SAVE_FIELDS
   `${source}\n;({ createRun, memoryStore, encodeSave, decodeSave, freshLevels, SAVE_FIELDS, SAVE_VERSION, CODE_LIMIT, UPGRADES })`, { btoa, atob });
 
 const plain = value => JSON.parse(JSON.stringify(value));
-const codeOf = data => 'REDLINE:' + btoa(typeof data === 'string' ? data : JSON.stringify(data));
-const read = data => plain(decodeSave(codeOf({ version: SAVE_VERSION, ...data })));
+// the envelope written out again here, so that a change to it can't pass unnoticed
+function sealed(body, version = SAVE_VERSION) {
+  let hash = 0x811c9dc5;
+  for (const c of `${version}:${body}`) hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193);
+  return `REDLINE:${version}:${body}:${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+const codeOf = (data, version) => sealed(btoa(typeof data === 'string' ? data : JSON.stringify(data)), version);
+const read = (data, version) => plain(decodeSave(codeOf(data, version)));
 function runWith(entries) {
   const store = memoryStore();
   for (const [key, value] of Object.entries(entries)) store.set(key, value);
@@ -18,8 +24,8 @@ function runWith(entries) {
 }
 const late = () => runWith({
   state: { L: { ...freshLevels(), cyl: 16, bore: 300, turbo: 40, crank: 90, throttle: 1, gbox: 60 }, faults: ['knock', 'float'],
-    money: 1.234567890123456e250, earned: 8.9e300, wear: 0.4375, temp: 97.25 },
-  knowhow: 4e99, best: 1.7e308, rebuilt: true,
+    money: 1.234567890123456e50, earned: 8.9e90, wear: 0.4375, temp: 97.25 },
+  knowhow: 4e29, best: 1e100, rebuilt: true,
 });
 
 test('a code carries the run, know-how and best over exactly, however large', () => {
@@ -34,8 +40,7 @@ test('a code carries the run, know-how and best over exactly, however large', ()
 });
 
 test('earnings far past any real run still leave a game that runs', () => {
-  const { run } = runWith({});
-  run.restore(decodeSave(codeOf({ version: SAVE_VERSION, earned: 1.7e308 })).save);      // once looped for ever
+  const { run } = runWith({ state: { earned: 1.7e308 } });                       // once looped for ever
   assert.ok(Number.isFinite(run.rebuildPoints) && run.rebuildSpan.length === 2);
 });
 
@@ -70,16 +75,51 @@ test('a blown engine travels as blown', () => {
 });
 
 test('a code wrapped over lines still reads, and an older one gets the defaults', () => {
-  const code = encodeSave(late().run.snapshot());
-  assert.equal(decodeSave(`\uFEFF  ${code.replace(/.{20}/g, '$&\r\n')}\n`).refused, undefined);
+  const code = encodeSave(late().run.snapshot()), lines = code.replace(/.{20}/g, '$&\n');
+  for (const pasted of [`\uFEFF  ${lines.replace(/\n/g, '\r\n')}\n`, `\`\`\`\n${code}\n\`\`\``, `> ${lines.replace(/\n/g, '\n> ')}`, code.replace(/.{7}/g, '$&\u200B\u2060')]) {
+    assert.equal(decodeSave(pasted).refused, undefined, pasted.slice(0, 40));
+  }
   const { save } = read({ money: 3 });
   assert.deepEqual([save.money, save.parts.cyl, save.knowhow, save.best, save.faults], [3, 1, 0, null, []]);
 });
 
 test('a code from a newer version is refused as newer', () => {
-  for (const data of [{ version: SAVE_VERSION + 1 }, { perks: {} }, { parts: { nitrous: 1 } }, { faults: ['rodknock'] }]) {
+  for (const data of [{ perks: {} }, { parts: { nitrous: 1 } }, { faults: ['rodknock'] }]) {
     assert.deepEqual(read(data), { refused: 'newer' }, JSON.stringify(data));
   }
+  // known by the envelope alone, whatever a later version puts in the body
+  assert.deepEqual(plain(decodeSave(sealed('~a-new-encoding~', SAVE_VERSION + 1))), { refused: 'newer' });
+});
+
+test('a damaged code says so: never "newer", never a different save', () => {
+  const code = encodeSave(createRun(memoryStore()).snapshot());
+  const others = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=:';
+  for (let i = 0; i < code.length; i++) {
+    for (const c of others) {
+      if (c === code[i]) continue;
+      const { refused } = decodeSave(code.slice(0, i) + c + code.slice(i + 1));
+      assert.equal(refused, i < 'REDLINE:'.length ? 'junk' : 'damaged', `${c} at ${i}`);
+    }
+  }
+  for (let length = 'REDLINE:'.length; length < code.length; length++) assert.equal(decodeSave(code.slice(0, length)).refused, 'damaged', `cut to ${length}`);
+});
+
+test('a code from the first version of the format still reads', () => {
+  const kept = 'REDLINE:1:eyJtb25leSI6MTIsImVhcm5lZCI6MzQsImtub3dob3ciOjV9:';
+  const code = sealed(kept.split(':')[2], 1);
+  assert.equal(code, kept + '6698bf47');
+  const { save } = plain(decodeSave(code));
+  assert.deepEqual([save.money, save.earned, save.knowhow], [12, 34, 5]);
+});
+
+test('the game never refuses its own export, however far a run has gone', () => {
+  const { run } = runWith({});
+  run.restore(decodeSave(codeOf({ money: 1e100, earned: 1e100, best: 1e100, knowhow: 1e30 })).save);
+  run.rebuild();                                                // know-how now past its ceiling
+  run.earn(Infinity);
+  const { save, refused } = decodeSave(encodeSave(run.snapshot()));
+  assert.equal(refused, undefined);
+  assert.deepEqual([save.money, save.earned, save.best, save.knowhow], [1e100, 1e100, 1e100, 1e30]);
 });
 
 test('junk is refused', () => {
@@ -88,18 +128,18 @@ test('junk is refused', () => {
     { parts: null }, { parts: [1] }, { parts: { cyl: 0 } }, { parts: { cyl: 17 } }, { parts: { bore: 1.5 } }, { parts: { bore: -1 } },
     { parts: { bore: '3' } }, { parts: { bore: 1e9 } }, { parts: { comp: 4 } },
     { faults: 'knock' }, { faults: [1] }, { money: -1 }, { money: null }, { money: '9' }, { earned: -0.1 }, { wear: 1.01 }, { wear: -1 },
-    { temp: 151 }, { temp: null }, { knowhow: 1.5 }, { knowhow: -2 }, { best: -1 }, { best: 'a lot' }, { rebuilt: 1 }, { version: 0 }, { version: '1' },
+    { temp: 151 }, { temp: null }, { knowhow: 1.5 }, { knowhow: -2 }, { best: -1 }, { best: 'a lot' }, { rebuilt: 1 },
+    { knowhow: 1e31 }, { knowhow: 1e307 }, { money: 1e101 }, { earned: 1.7e308 }, { best: 1e101 },
   ];
   for (const data of bad) assert.deepEqual(read(data), { refused: 'junk' }, JSON.stringify(data));
-  const texts = ['', 'hello', '<img src=x onerror=alert(1)>', 'REDLINE:', 'REDLINE:%%%', codeOf('not json'), codeOf('null'), codeOf('[]'),
-    codeOf('{"version":1,"money":1e999}'), encodeSave(late().run.snapshot()).slice(0, -9)];
+  const texts = ['', 'hello', '<img src=x onerror=alert(1)>', codeOf('not json'), codeOf('null'), codeOf('[]'), codeOf('{"money":1e999}'), sealed('%%%')];
   for (const text of texts) assert.deepEqual(plain(decodeSave(text)), { refused: 'junk' }, text);
   assert.deepEqual(plain(decodeSave('x'.repeat(CODE_LIMIT + 1))), { refused: 'big' });
 });
 
 test('prototype keys are refused and pollute nothing', () => {
-  for (const json of ['{"version":1,"__proto__":{"money":5}}', '{"version":1,"constructor":1}',
-    '{"version":1,"parts":{"__proto__":{"cyl":9}}}', '{"version":1,"parts":{"toString":1}}']) {
+  for (const json of ['{"__proto__":{"money":5}}', '{"constructor":1}',
+    '{"parts":{"__proto__":{"cyl":9}}}', '{"parts":{"toString":1}}']) {
     assert.equal(decodeSave(codeOf(json)).refused, 'newer', json);
   }
   assert.equal({}.money, undefined);

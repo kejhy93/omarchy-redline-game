@@ -6,6 +6,7 @@
 
 const REFUSALS = {
   junk: "That isn't a Redline save code.",
+  damaged: 'That code is damaged or incomplete. Copy all of it again.',
   newer: 'That code was made by a newer version of the game. Update this one first.',
   big: 'That is far too long to be a save code.',
 };
