@@ -5,7 +5,7 @@ const run = createRun(FIXED_SEED ? memoryStore() : saved);
 const engine = createEngine(random);
 const income = createIncome();
 const revToggle = createRevToggle();
-const guide = createGuide();
+let guide = createGuide();
 let guidePref = saved.get('guide', null);             // the guide's switch: see guideOn()
 let volume = saved.get('volume', 0.7), rumble = saved.get('rumble', 1);
 const motion = createMotion(Math.random);

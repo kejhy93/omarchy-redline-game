@@ -97,6 +97,7 @@ function createRun(store) {
   function rebuildPoints() {
     if (earned < REBUILD_AT) return 0;
     let pts = Math.floor(Math.cbrt(earned / 1e5));
+    if (pts > 1e15) return pts;   // so large that ±1 changes nothing: the corrections below would never end
     while ((pts + 1) ** 3 * 1e5 <= earned) pts++;
     while (pts ** 3 * 1e5 > earned) pts--;
     return pts;
@@ -119,6 +120,23 @@ function createRun(store) {
     return pts;
   }
 
+  // Everything a save code carries (savecode.js), as it is this moment. `temp` as for save().
+  function snapshot(temp) {
+    // only parts in the catalogue: load() keeps whatever else a stored save names, and a code with that is refused
+    const known = Object.fromEntries(Object.keys(freshLevels()).map(id => [id, parts[id]]));
+    return { parts: known, faults: [...faults], money, earned, wear, temp, knowhow,
+      best: earned > (best ?? 0) ? earned : best, rebuilt };
+  }
+
+  // Replaces the run, know-how and best with those of a checked snapshot, lower or not, and saves them.
+  function restore(to) {
+    parts = Object.freeze({ ...freshLevels(), ...to.parts }); faults = knownFaults(to.faults);
+    money = to.money; earned = to.earned; wear = to.wear; knowhow = to.knowhow; best = to.best;
+    rebuilt = to.rebuilt || knowhow > 0;
+    if (best === null) store.remove('best'); else store.set('best', best);
+    save(to.temp);
+  }
+
   // Loses everything, know-how and best included, and saves that.
   function wipe() {
     knowhow = 0; best = null; rebuilt = false;
@@ -129,7 +147,7 @@ function createRun(store) {
 
   load();
   return {
-    load, save, earn, noteFault, buy, wearDown, repair, rebuild, wipe,
+    load, save, snapshot, restore, earn, noteFault, buy, wearDown, repair, rebuild, wipe,
     get parts() { return parts; },
     get faults() { return faults; },
     get money() { return money; },
