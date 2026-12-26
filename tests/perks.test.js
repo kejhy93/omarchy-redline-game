@@ -5,7 +5,8 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
 const source = ['engine.js', 'upgrades.js', 'faults.js', 'perks.js', 'crew.js', 'run.js', 'rev-toggle.js'].map(f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8')).join('\n');
-const { createRun, memoryStore, createRevToggle, PERKS, perkStatus, SAVE_KEYS } = vm.runInNewContext(`${source}\n;({ createRun, memoryStore, createRevToggle, PERKS, perkStatus, SAVE_KEYS })`);
+const { createRun, memoryStore, createRevToggle, PERKS, perkStatus, SAVE_KEYS, createPerkConfirm, confirmSetting, CONFIRM_SECONDS } = vm.runInNewContext(
+  `${source}\n;({ createRun, memoryStore, createRevToggle, PERKS, perkStatus, SAVE_KEYS, createPerkConfirm, confirmSetting, CONFIRM_SECONDS })`);
 
 const perk = id => PERKS.find(p => p.id === id);
 const NO_CREW = { autoRepair: 0, autoCool: 0, autoBuy: 0 };
@@ -98,4 +99,42 @@ test('junk perks in a save are dropped or held within their levels', () => {
     const { run } = runWith({ perks });
     assert.deepEqual(plain(run.perks), { revTime: levels[0], tough: levels[1], ...NO_CREW });
   }
+});
+
+test('a second press on the same perk and level confirms, within the time allowed', () => {
+  const confirm = createPerkConfirm();
+  assert.equal(CONFIRM_SECONDS, 3);
+  assert.equal(confirm.press('tough', 0, 10), false);
+  assert.equal(confirm.waits('tough', 0, 12.9), true);
+  assert.equal(confirm.press('tough', 0, 12.9), true);
+  assert.equal(confirm.waits('tough', 0, 12.9), false);       // spent: the next press starts over
+  assert.equal(confirm.press('tough', 0, 13), false);
+  assert.equal(confirm.press('tough', 0, 16), false);         // too late, so it is a first press again
+  assert.equal(confirm.press('tough', 0, 17), true);
+});
+
+test('another perk, another level or a drop forgets the first press', () => {
+  const confirm = createPerkConfirm();
+  confirm.press('tough', 0, 0);
+  assert.equal(confirm.press('revTime', 0, 1), false);
+  assert.equal(confirm.press('tough', 0, 1), false);
+  assert.equal(confirm.press('tough', 1, 1), false);
+  assert.equal(confirm.drop(), true);
+  assert.equal(confirm.drop(), false);
+  assert.equal(confirm.press('tough', 1, 1), false);
+});
+
+test('confirming is on unless it was saved as off, and it is not part of the run', () => {
+  assert.deepEqual([undefined, null, true, 'off', 0, false].map(confirmSetting), [true, true, true, true, true, false]);
+  assert.equal(SAVE_KEYS.includes('confirmPerks'), false);
+  const { run, store } = runWith({ confirmPerks: false, knowhow: 5 });
+  run.wipe();
+  assert.equal(store.get('confirmPerks', true), false);
+});
+
+test('a clock set back does not stretch the wait', () => {
+  const confirm = createPerkConfirm();
+  confirm.press('tough', 0, 1000);
+  assert.equal(confirm.waits('tough', 0, 400), false);
+  assert.equal(confirm.press('tough', 0, 400), false);        // a first press again
 });

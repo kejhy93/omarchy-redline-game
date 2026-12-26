@@ -10,6 +10,7 @@ const crewGroups = {};                   // the tick for each group, by id
 const crewTabShown = () => $('workshop').classList.contains('crew');
 function showCrewTab(on) {
   $('workshop').classList.toggle('crew', on);
+  dropPerkConfirm();                     // the row that waited for a second press is out of sight, or was
   refreshCrewPanel();
 }
 
