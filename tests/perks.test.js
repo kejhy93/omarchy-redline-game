@@ -20,6 +20,8 @@ test('the perks on sale, their levels and prices', () => {
   assert.deepEqual(plain(PERKS.map(p => [p.id, p.costs, p.values])), [
     ['revTime', [30, 90, 270], [20, 30, 40, 60]],
     ['tough', [40, 120], [1, 0.75, 0.5]],
+    ['awayPay', [20, 50, 150, 400], [0, 0.25, 0.5, 0.75, 1]],
+    ['awayTime', [50, 150, 400], [2, 4, 8, 12]],
   ]);
   for (const p of PERKS) assert.equal(p.values.length, p.costs.length + 1, p.id);
   const toggle = createRevToggle();
@@ -30,7 +32,7 @@ test('the perks on sale, their levels and prices', () => {
 test('a save from before the workshop keeps all its know-how to spend, and has no perks', () => {
   const { run } = runWith({ knowhow: 14 });
   assert.deepEqual([run.knowhow, run.bonus.toFixed(1), run.revSeconds], [14, '2.4', 20]);
-  assert.deepEqual(plain(run.perks), { revTime: 0, tough: 0 });
+  assert.deepEqual(plain(run.perks), { revTime: 0, tough: 0, awayPay: 0, awayTime: 0 });
 });
 
 test('a perk costs know-how, so income drops, and it lasts through a reload and a rebuild', () => {
@@ -93,7 +95,7 @@ test('a wipe takes the perks, and every key the run saves', () => {
 test('junk perks in a save are dropped or held within their levels', () => {
   for (const [perks, levels] of [['junk', [0, 0]], [null, [0, 0]], [{ revTime: 9, tough: -1, gone: 3 }, [3, 0]], [{ revTime: 1.7, tough: 'x' }, [1, 0]]]) {
     const { run } = runWith({ perks });
-    assert.deepEqual(plain(run.perks), { revTime: levels[0], tough: levels[1] });
+    assert.deepEqual(plain(run.perks), { revTime: levels[0], tough: levels[1], awayPay: 0, awayTime: 0 });
   }
 });
 

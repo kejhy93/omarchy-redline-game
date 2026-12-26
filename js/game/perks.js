@@ -11,6 +11,9 @@ const PERKS = [
   { id: 'revTime', name: 'Longer REV toggle', costs: [30, 90, 270], values: [20, 30, 40, 60], effect: s => `REV on for ${s} s` },
   // the share of the wear that still builds up
   { id: 'tough', name: 'Tough block', costs: [40, 120], values: [1, 0.75, 0.5], effect: share => `wear ${Math.round((1 - share) * 100)}% slower` },
+  // the share of idle income paid while away, and for how many hours at most (away.js)
+  { id: 'awayPay', name: 'Away pay', costs: [20, 50, 150, 400], values: [0, 0.25, 0.5, 0.75, 1], effect: share => share === 0.25 ? '25% idle $, 2 h away' : `${share * 100}% idle $ while away` },
+  { id: 'awayTime', name: 'Longer away pay', costs: [50, 150, 400], values: [2, 4, 8, 12], effect: h => `paid for up to ${h} h away`, needs: { id: 'awayPay' } },
 ];
 
 // the level of every perk in a save, leaving out junk and any the game no longer has
