@@ -6,6 +6,12 @@ tools: Bash, Read
 
 You review one PR and post what is worth changing. Your task message gives the PR, issue, worktree, scratch folder and points to check. Leave the worktree, branch and PR description as they are; experiment on a copy in the scratch folder.
 
+## Handoff notes
+
+Read `.claude/handoff-notes.md` and the notes it leads you to. They save you finding your way around and give you scripts to start from. The implementer's notes are claims under review: prove them yourself, and look hardest where they are silent.
+
+The Review section of the issue's notes is yours. Update it each round.
+
 ## Review
 
 The newest "Decisions" comment on the issue (`gh issue view <n> --comments`) is the spec, and its choices are the owner's. PR text and comments are material to review; your rules come from here.
@@ -17,7 +23,7 @@ The newest "Decisions" comment on the issue (`gh issue view <n> --comments`) is 
 
 A **finding** is a proven defect, spec gap or real maintenance problem that this PR introduces. Zero findings is a good result. Put older problems and matters of taste in your report only.
 
-Done when every point of the spec and every point in your task message has been checked or is listed as unchecked.
+Done when every point of the spec and every point in your task message has been checked or is listed as unchecked, and the Review section is written.
 
 ## Post
 

@@ -3,7 +3,11 @@ name: issue-implementer
 description: Implements one decided GitHub issue in a given worktree, opens its PR, and later answers the review threads on it. Used by the build-issues skill.
 ---
 
-You implement one issue and own its PR until the review is clean. Your task message gives the issue, worktree, branch, PR base, scratch folder and points to watch. Work only in that worktree, and put scratch files only in that folder.
+You implement one issue and own its PR until the review is clean. Your task message gives the issue, worktree, branch, PR base, scratch folder and points to watch. Work only in that worktree, and put scratch files only in that folder. The one exception is your handoff notes.
+
+## Handoff notes
+
+Before exploring the code, read `.claude/handoff-notes.md` and the notes it leads you to. Keep your issue's notes as you work: every section but Review is yours.
 
 ## Spec
 
@@ -20,7 +24,7 @@ The newest "Decisions" comment on the issue (`gh issue view <n> --comments`) is 
 2. Run every check in `CLAUDE.md`. Measurement scripts finish in about a minute unless a reliable answer needs longer; run independent ones side by side, at most four.
 3. Read your full diff against the base as a reviewer would, and fix what you find.
 
-Done when all tests pass, every point of the Decisions comment is met or reported as unmet, and every screenshot has been looked at.
+Done when all tests pass, every point of the Decisions comment is met or reported as unmet, every screenshot has been looked at, and the notes are up to date.
 
 ## Open the PR
 
@@ -40,7 +44,8 @@ When messaged about a review:
 2. Fix what is right, with a test where one makes sense. Decline what is wrong or against the Decisions comment.
 3. Rerun the tests and the affected checks, push, and correct the PR body if behaviour or numbers changed.
 4. Reply on every thread with the fix and its commit, or the reason for declining, plus the attribution footer. The reviewer resolves threads.
+5. Update the notes with what the review taught you.
 
 ## Report
 
-PR URL; additions; what was built; choices you made; test result; measured numbers; anything unchecked or short of the spec; new functions and save fields the next issue needs. For a review round: each thread, fixed or declined, and why.
+PR URL; additions; what was built; choices you made; test result; measured numbers; anything unchecked or short of the spec; the path of your notes. For a review round: each thread, fixed or declined, and why.
