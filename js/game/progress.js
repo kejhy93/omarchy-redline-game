@@ -21,6 +21,32 @@ function reset() {
   $('start-word').textContent = resumed ? 'to fire it back up' : 'to start the engine';
 }
 
+// ---- away: the clock that pays for time the game was not there (away.js) ----
+const awayClock = createAwayClock(run, welcomeBack);
+
+// Pays for the time since the last visit, and follows the page from here on. A seeded game never pays.
+function startAwayClock() {
+  if (FIXED_SEED) return;
+  document.addEventListener('visibilitychange', () => document.hidden ? awayClock.leave(Date.now()) : awayClock.comeBack(Date.now()));
+  addEventListener('pagehide', () => awayClock.leave(Date.now()));
+  addEventListener('pageshow', () => { if (!document.hidden) awayClock.comeBack(Date.now()); });   // back from the page cache
+  awayClock.open(Date.now(), document.hidden);
+}
+
+// for a loaded or imported save: no time before now is paid for
+const restartAwayClock = () => awayClock.restart(Date.now());
+
+function welcomeBack(found) {
+  engine.rest(found.temp, found.seconds);
+  if (found.dollars) score = run.earned;
+  persist();                           // at once: starting a round reloads the save
+  const text = awaySummary(found);
+  if (!text) return;
+  if (state !== 'title') return notify(text);   // queued, so a rebuild toast can't swallow it
+  $('away').textContent = text;
+  $('away').hidden = false;
+}
+
 function startEngine(options) {
   revToggle.off();                     // a new, reloaded or repaired engine isn't revving by itself
   engine.start(run.parts, { ...options, milestones: run.milestones });
@@ -40,11 +66,15 @@ function showBest() {
   _setText($('best'), best === null ? '—' : formatScore(best));
 }
 
+const crewChief = createCrewChief();
+
 // Wears the engine for dt seconds of heat, with a warning on the way and a bang at the end.
 const WEAR_WARNINGS = [0.5, 0.75, 0.9];
 function wearEngine(dt) {
   const before = run.wear;
-  if (run.wearDown(wearRate(run.parts, engine.temp) * dt)) return explode();
+  if (crewChief.wear(run, wearRate(run.parts, engine.temp) * dt)) return explode();
+  if (run.wear < before) forgetNotices('wear');                        // the crew chief repaired it
+  if (crewChief.repairs(run)) return;                                  // no need to warn: it is looked after
   const passed = WEAR_WARNINGS.findLast(at => before < at && run.wear >= at);
   if (passed) notify(`Engine ${Math.round(passed * 100)}% worn · repair it with ${REPAIR_KEY} before it blows`, 'wear');
 }

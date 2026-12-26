@@ -24,6 +24,24 @@ function setBuyStep(step) {
   refreshShop();                         // the rows must say what the next press buys
 }
 
+const milestoneNews = (u, reached, passed) => `${u.name} Lv ${u.milestones.levels[reached - 1]} milestone: ${milestoneText(u, passed)}`;
+const milestoneFanfare = () => [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => sound(f, 0.25, 'square', f, 0.05), i * 60));
+
+const FANFARE_APART_MS = 1000;
+let crewFanfareAt = -Infinity;
+// Says which milestones the crew chief's purchases reached: `bought` is what it bought just now, `before` the levels until
+// then. The latest message replaces the one before, and fanfares are kept apart, so that they don't pile up.
+function announceCrewMilestones(bought, before) {
+  for (const u of bought) {
+    const reached = milestonesReached(u, run.parts[u.id], run.milestones), passed = reached - milestonesReached(u, before[u.id], run.milestones);
+    if (!passed) continue;
+    toast(milestoneNews(u, reached, passed));
+    if (performance.now() - crewFanfareAt < FANFARE_APART_MS) continue;
+    crewFanfareAt = performance.now();
+    milestoneFanfare();
+  }
+}
+
 function buy(index, shift = false) {
   const u = UPGRADES[index];
   if (!u || state !== 'playing') return;
@@ -41,10 +59,9 @@ function buy(index, shift = false) {
   if (passed) {
     // one message and one fanfare, however many milestones the press passed
     const at = u.milestones.levels[reached - 1];
-    const news = `${u.name} Lv ${at} milestone: ${milestoneText(u, passed)}`;
     // fitting one of a pair still says that the other is gone, in fewer words so that it fits
-    toast(fittedFirst ? `${u.name} Lv ${at}: ${milestoneText(u, passed)} · no ${UPGRADES.find(x => x.id === u.excludes).name.toLowerCase()} this run` : news);
-    [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => sound(f, 0.25, 'square', f, 0.05), i * 60));
+    toast(fittedFirst ? `${u.name} Lv ${at}: ${milestoneText(u, passed)} · no ${UPGRADES.find(x => x.id === u.excludes).name.toLowerCase()} this run` : milestoneNews(u, reached, passed));
+    milestoneFanfare();
   } else if (u.id === 'cyl') {
     const added = L.cyl - before.cyl, loss = redlineLost(before.cyl) - redlineLost(L.cyl);
     const news = before.cyl <= INLINE_MAX && L.cyl > INLINE_MAX ? `Two banks now: a V${L.cyl}`

@@ -5,9 +5,9 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 
 const read = f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8');
-const source = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'perks.js', 'run.js', 'offers.js', 'income.js', 'idle.js'].map(read).join('\n');
-const names = 'createRun, crossingTemp, memoryStore, createEngine, shopOffers, levelsUp, settleIdle, payback, costOf, freshLevels, stats, faultLosses, outputAt, milestonesReached, UPGRADES';
-const { createRun, crossingTemp, memoryStore, createEngine, shopOffers, levelsUp, settleIdle, payback, costOf, freshLevels, stats, faultLosses, outputAt, milestonesReached, UPGRADES } =
+const source = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'perks.js', 'crew.js', 'run.js', 'offers.js', 'income.js', 'idle.js', 'away.js'].map(read).join('\n');
+const names = 'createRun, collectAway, createCrewChief, crossingTemp, memoryStore, createEngine, shopOffers, levelsUp, settleIdle, payback, costOf, freshLevels, stats, faultLosses, outputAt, milestonesReached, UPGRADES';
+const { createRun, collectAway, createCrewChief, crossingTemp, memoryStore, createEngine, shopOffers, levelsUp, settleIdle, payback, costOf, freshLevels, stats, faultLosses, outputAt, milestonesReached, UPGRADES } =
   vm.runInNewContext(`${source}\n;({ ${names} })`);
 
 const part = id => UPGRADES.find(u => u.id === id);
@@ -246,7 +246,8 @@ function handedOn(file, stubs, call) {
 
 test('the page starts the engine with the run\'s milestones, after a load and after a repair', () => {
   const stubs = `let told; const revToggle = { off() {} }, motion = { start() {} }, forgetEngineEvents = () => {};
-    const engine = { start: (parts, options) => { told = options; }, blowUp() {} };`;
+    const engine = { start: (parts, options) => { told = options; }, blowUp() {} };
+    const createAwayClock = () => ({}), createCrewChief = () => ({});`;
   assert.deepEqual(handedOn('progress.js', stubs, 'startEngine({ temp: 90 }); [told.milestones, told.temp]').map(x => [...x]), [[false, 90], [true, 90]]);
 });
 
@@ -261,4 +262,52 @@ test('the page draws the engine with the run\'s milestones', () => {
     drawEngine = (c, given) => { told = given.milestones; return Object.assign([], { avoid: [], markers: [] }); };
     render2D(0, {}); told`;
   assert.deepEqual(handedOn('engine-drawing.js', stubs, call), [false, true]);
+});
+
+// ---- away pay and the crew chief ----
+
+test('time away is paid by the old rules to an old run, and by the new to a new one', () => {
+  const T = 1.7e12, paid = [false, true].map(milestones => {
+    const store = memoryStore();
+    store.set('state', { L: at(LATE), milestones }); store.set('perks', { awayPay: 4 }); store.set('seen', T);
+    return collectAway(createRun(store), T + 3600e3).dollars;
+  });
+  near(paid[0], before.settleIdle(at(LATE), 1, false).income * 3600, 'old');
+  near(paid[1], settleIdle(at(LATE), 1, true).income * 3600, 'new');
+  assert.ok(paid[1] > 2 * paid[0]);
+});
+
+test('the crew chief buying past a milestone leaves an old run old and a new run new', () => {
+  for (const milestones of [false, true]) {
+    const store = memoryStore();
+    store.set('state', { L: at({ bore: 24 }), money: 1e9, milestones });
+    store.set('perks', { autoBuy: 1 }); store.set('crew', { groups: ['block'] });
+    const run = createRun(store), chief = createCrewChief();
+    for (let i = 0; i < 100 && run.parts.bore < 25; i++) chief.step(1, run, 20);
+    run.save();
+    assert.deepEqual([run.parts.bore, run.milestones, createRun(store).milestones], [25, milestones, milestones]);
+  }
+});
+
+test('a milestone the crew chief buys up to is announced, and no other purchase of its', () => {
+  for (const milestones of [false, true]) {
+    const said = [], notes = [];
+    let now = 0;
+    const stubs = `const ACTIONS = {}, addEventListener = () => {}, setTimeout = f => f(), performance = { now: () => clockNow() };
+      const toast = text => said.push(text), sound = f => notes.push(f), noise = () => {}, wasPressed = () => false, isHeld = () => false;
+      const revToggle = { on: false, advance() {} }, revPointer = false, revButton = false, enginePending = () => false, motion = {};
+      const engine = { step: () => [], losses: {}, temp: 20 }, income = { earn() {} }, wearEngine = () => {}, persist = () => {};
+      const workshopOpen = () => false;
+      let rebuildSeen = -1, alarmTimer = 0, saveTimer = 9, score = 0;`;
+    const game = vm.runInNewContext(`${stubs}\n${source}\n${read('shop.js')}\n${read('simulation.js')}
+      const store = memoryStore(); store.set('state', { L: levels, money: 1e9, milestones });
+      store.set('perks', { autoBuy: 1 }); store.set('crew', { groups: ['block', 'fuel'] });
+      const run = createRun(store), crewChief = createCrewChief();
+      ;({ run, update })`, { levels: at({ bore: 24, inj: 24, throttle: 1 }), milestones, said, notes, clockNow: () => now });
+    for (let i = 0; i < 200 && (game.run.parts.bore < 25 || game.run.parts.inj < 25); i++) { game.update(0.25); now += 250; }
+    assert.ok(game.run.parts.bore >= 25 && game.run.parts.inj >= 25);
+    const expected = ['Wider bore Lv 25 milestone: ×2 torque', 'Fuel injectors Lv 25 milestone: ×2 torque'];
+    assert.deepEqual(said.sort(), milestones ? expected.sort() : [], `milestones ${milestones}`);
+    assert.equal(notes.length > 0, milestones);
+  }
 });

@@ -74,6 +74,14 @@ _Avoid_: Earned (that is the run's total so far)
 The income the engine settles at when left alone: neutral, warmed up, at whatever RPM the ECU leaves it. It follows from the parts alone.
 _Avoid_: Passive income
 
+**Away**:
+The time the game is hidden, closed or the computer asleep, even if it was paused before. A pause or a title screen left on show is not away.
+_Avoid_: Offline, AFK
+
+**Away pay**:
+The share of idle income paid for time away, up to a number of hours. Both are perks, and without the first there is none.
+_Avoid_: Offline earnings
+
 **Payback time**:
 How long the gain in idle income from a purchase, one level or a batch, takes to pay back its price. A gain that leaves the engine past the hot line has none.
 _Avoid_: ETA (that is the wait for a rebuild), ROI
@@ -120,6 +128,10 @@ _Avoid_: Shop (that is where parts are bought with money)
 **Perk**:
 A lasting improvement bought with know-how, at a level. It applies to every run until everything is scrapped, and it can't be sold back.
 _Avoid_: Upgrade, part (those are bought with money and belong to a run)
+
+**Crew chief**:
+The workshop's three perks that act while the game runs: auto-repair, auto-cooling and auto-buy, each with its own switch. It does nothing for a blown engine.
+_Avoid_: Autopilot, bot
 
 **Best**:
 The most ever earned in one run.

@@ -18,6 +18,7 @@ function showWorkshop(on) {
   if (!on) perkConfirm.drop();
   $('workshop').classList.toggle('show', on);
   if (on) $('settings').classList.remove('show');       // they share the same room
+  if (on) showCrewTab(false);                            // it opens on the perks, which the number keys buy
   refreshWorkshop();
 }
 
@@ -33,6 +34,7 @@ function buildWorkshop() {
   });
   $('workshop-btn').onclick = () => showWorkshop(!workshopOpen());
   $('workshop-close').onclick = () => showWorkshop(false);
+  buildCrewPanel();
 }
 
 // what know-how would multiply income by with this many points unspent, as the player reads it
@@ -63,6 +65,7 @@ function refreshWorkshop() {
   if (!workshopOpen()) return;
   const { knowhow, perks } = run;
   _setText($('workshop-knowhow'), `${knowhow} unspent know-how · ${bonusText(knowhow)} $`);
+  refreshCrewPanel();
   PERKS.forEach((perk, i) => {
     const row = perkRows[i], [, n, c, d] = row.children;
     const level = perkLevel(perk, perks), status = perkStatus(perk, perks), cost = perk.costs[level];
