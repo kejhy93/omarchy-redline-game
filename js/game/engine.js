@@ -39,7 +39,7 @@ function stats(parts) {
   const turboHeat = (turbo.boostHeat * parts.turbo * (1 + wg.turboHeat * parts.wg) + sc.boostHeat * parts.sc) * (1 + ic.intercooling * parts.ic);
   const boosted = { ...parts, turbo: turboPush(parts) };
   return {
-    tqCyl: 12 * multiplier('torque', boosted),
+    tqCyl: 12 * multiplier('torque', boosted, parts),
     redline, redlineRaw, crankLoss, idleRaw, idle: Math.min(IDLE_CAP * redline, idleRaw),
     // a forged crank adds flywheel mass, a light flywheel takes it away: how slowly the RPM answers
     inertia: (1 + parts.crank * 0.04 + extraCylinders * 0.05) / (1 + 0.15 * parts.fly),

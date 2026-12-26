@@ -43,6 +43,7 @@ const levelsAsked = (run, step, shift, shown = 1) => !run.rebuilt ? 1 : shift &&
 //   level, price       'Lv 3/5' (empty for a one-off), and '$120', the price of those levels, or why there is no price
 //   text               what it does, and what it needs, would cool, does now or is still losing to its fault
 //   figure             what those levels do to idle income and heat, or null: see figureFor(). The text is about them too
+//   milestone          the line about the part's next milestone, as { text, reached }, or null: see milestoneFor()
 //   summary            how the list of maxed parts names it
 function shopOffers(run, engine, step = 1) {
   const bulk = run.rebuilt ? step : 1, { parts, faults, money } = run, s = stats(parts), next = nextInLine(parts, faults), figures = figuresFor(parts, run.bonus);
@@ -60,9 +61,21 @@ function shopOffers(run, engine, step = 1) {
       price: status === 'open' ? '$' + fmt(cost) : status !== 'maxed' ? status : max === 1 ? 'fitted' : 'max',
       text: offerText(part, status, s, parts, engine, levels),
       figure: status === 'open' ? figures.of(part, levels) : null,
+      milestone: status === 'open' ? milestoneFor(part, level, levels) : null,
       summary: id === 'cyl' ? `${level} cylinders` : max === 1 ? name : `${name} ${counted}`,
     };
   });
+}
+
+// What the row says about milestones: the next one, or with `reached` the one that `levels` more would get to, and what
+// all those it passes give together. Null for a part with none left.
+function milestoneFor(part, level, levels) {
+  const next = nextMilestone(part, level);
+  if (next === null) return null;
+  const passed = milestonesReached(part, level + levels) - milestonesReached(part, level), reached = passed > 0;
+  const at = reached ? part.milestones.levels[milestonesReached(part, level) + passed - 1] : next;
+  const gain = milestoneText(part, passed || 1).split(' ')[0];             // the figure is said by the line above
+  return { text: `${reached ? 'reaches' : 'next milestone at'} Lv ${at}: ${gain}`, reached };
 }
 
 // The figure that leads an open part's line, as { text, tone }: '+$1.2K/s · 40s' ('gain'), '+$1.2K/s overheats' ('hot')

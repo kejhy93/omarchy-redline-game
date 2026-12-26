@@ -36,13 +36,22 @@ function buy(index, shift = false) {
   const row = shopRows[u.id];
   row.classList.add('bump'); setTimeout(() => row.classList.remove('bump'), 90);
   noise(0.08, 0.15, 3000);
-  if (u.id === 'cyl') {
+  const passed = milestonesReached(u, L[u.id]) - milestonesReached(u, before[u.id]);
+  const fittedFirst = u.excludes && !before[u.id];
+  if (passed) {
+    // one message and one fanfare, however many milestones the press passed
+    const at = u.milestones.levels[milestonesReached(u, L[u.id]) - 1];
+    const news = `${u.name} Lv ${at} milestone: ${milestoneText(u, passed)}`;
+    // fitting one of a pair still says that the other is gone, in fewer words so that it fits
+    toast(fittedFirst ? `${u.name} Lv ${at}: ${milestoneText(u, passed)} · no ${UPGRADES.find(x => x.id === u.excludes).name.toLowerCase()} this run` : news);
+    [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => sound(f, 0.25, 'square', f, 0.05), i * 60));
+  } else if (u.id === 'cyl') {
     const added = L.cyl - before.cyl, loss = redlineLost(before.cyl) - redlineLost(L.cyl);
     const news = before.cyl <= INLINE_MAX && L.cyl > INLINE_MAX ? `Two banks now: a V${L.cyl}`
       : added > 1 ? `${added} cylinders bolted on, ${L.cyl} in all` : `Cylinder ${L.cyl} bolted on`;
     toast(`${news} · redline ${pct(loss)}, per-piston parts cost more`);
     [330, 415, 494, 660].forEach((f, i) => setTimeout(() => sound(f, 0.3, 'triangle', f, 0.07), i * 70));
-  } else if (u.excludes && !before[u.id]) {
+  } else if (fittedFirst) {
     toast(`${u.name} fitted · no ${UPGRADES.find(x => x.id === u.excludes).name.toLowerCase()} this run`);
     sound(520, 0.15, 'triangle', 780, 0.07);
   } else if (u.id === 'throttle') {
@@ -77,7 +86,7 @@ function buildShop() {
       const row = shopRows[u.id] = document.createElement('button');
       row.className = 'row' + (u.max === 1 ? ' once' : '');
       row.style.setProperty('--g', `var(--${g.color})`);
-      row.innerHTML = '<span class="k"></span><span class="n"></span><span class="c"></span><span class="d"><em></em><span></span></span><span class="m"></span>';
+      row.innerHTML = '<span class="k"></span><span class="n"></span><span class="c"></span><span class="d"><em></em><span></span></span><span class="m"></span><span class="ms"></span>';
       row.firstChild.textContent = u.key ?? '';
       row.children[1].append(u.name, document.createElement('b'));      // the level goes in the <b>
       row.onclick = event => buy(i, event.shiftKey);
@@ -113,9 +122,9 @@ function refreshShop() {
   const bulk = $('bulk'), [, ...steps] = bulk.children;
   bulk.classList.toggle('gone', !run.rebuilt);
   steps.forEach((button, i) => button.classList.toggle('on', BUY_STEPS[i] === buyStep));
-  for (const { part: u, status, listed, affordable, levels, count, level, price, text, figure, summary } of offers) {
+  for (const { part: u, status, listed, affordable, levels, count, level, price, text, figure, milestone, summary } of offers) {
     shownLevels[u.id] = levels;
-    const row = shopRows[u.id], [, n, c, d, m] = row.children, maxed = status === 'maxed';
+    const row = shopRows[u.id], [, n, c, d, m, ms] = row.children, maxed = status === 'maxed';
     _setText(n.lastChild, level);
     _setText(c, price);
     _setText(m, count);                  // under the hotkey, so that it takes no room from the name
@@ -125,7 +134,10 @@ function refreshShop() {
     _setText(lead, led);
     _setText(rest, text);
     lead.className = figure?.tone ?? '';
-    if (row.title !== led + text) row.title = led + text;
+    _setText(ms, milestone?.text ?? '');
+    ms.classList.toggle('reached', !!milestone?.reached);
+    const full = led + text + (milestone ? ` · ${milestone.text}` : '');
+    if (row.title !== full) row.title = full;
     row.classList.toggle('locked', status === 'locked' || status === 'excluded');
     row.classList.toggle('maxed', maxed);
     const fading = maxed && now - (fadeFrom[u.id] ?? -Infinity) < SHOP_FADE_MS;

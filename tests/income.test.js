@@ -97,7 +97,7 @@ test('revving doubles income up to the hot line, and not past it', () => {
 
 test('revving, lifting off near the hot line and revving again earns 2 to 4 times idle', () => {
   // a mid-game build that idles in the seventies, with and without a gearbox
-  const L = { throttle: 1, cyl: 6, bore: 65, crank: 31, comp: 3, pin: 1, inj: 51, cai: 3, hdr: 3, muf: 1, pipes: 1, cat: 1, cam: 52, overlap: 4, spark: 5, rad: 43, fan: 28, oil: 24, pump: 20 };
+  const L = { throttle: 1, cyl: 6, bore: 24, crank: 31, comp: 3, pin: 1, inj: 24, cai: 3, hdr: 3, muf: 1, pipes: 1, cat: 1, cam: 52, overlap: 4, spark: 5, rad: 24, fan: 18, oil: 16, pump: 14 };
   for (const gbox of [0, 2]) {
     const earned = active => {
       const engine = createEngine(() => 0.5), income = createIncome(), run = runWith({ ...freshLevels(), ...L, gbox });

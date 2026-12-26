@@ -310,3 +310,14 @@ test('on a V no label sits on the far crankshaft or the intake trunk', () => {
   }
   assert.equal(placed(8, 30).avoid.length, 0);
 });
+
+test('each part with a milestone wears the marker from its first one on, and only then', () => {
+  const stars = levels => picture(levels, 0).shapes.map(s => JSON.parse(s)).filter(([name, , path, , style]) => name === 'fill' && path.length === 11 && style.fillStyle === PALETTE.yellow);
+  assert.equal(stars({}).length, 0);
+  for (const id of ['bore', 'inj', 'turbo', 'sc', 'rad', 'fan', 'oil', 'pump']) {
+    const [first, , , last] = UPGRADES.find(u => u.id === id).milestones.levels;
+    assert.equal(stars({ [id]: first - 1 }).length, 0, `${id} below ${first}`);
+    assert.equal(stars({ [id]: first }).length, 1, `${id} at ${first}`);
+    assert.equal(stars({ [id]: last }).length, 1, `${id} at ${last}`);
+  }
+});

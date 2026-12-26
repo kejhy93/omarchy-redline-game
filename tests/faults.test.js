@@ -136,12 +136,12 @@ test('feel never moves money through a fault: other idle hunting, same earnings'
 
 test('the cooling estimate comes true when the loss changes with the RPM cooling wins back', () => {
   const { createEngine, freshLevels, stats } = whirring;
-  const parts = { ...freshLevels(), cyl: 4, bore: 12, crank: 20, throttle: 1, rad: 130 }, engine = createEngine(() => 0.5);
+  const parts = { ...freshLevels(), cyl: 4, bore: 12, crank: 20, throttle: 1, rad: 82 }, engine = createEngine(() => 0.5);
   const settle = fitted => { for (let i = 0; i < 360 * 60; i++) engine.step(1 / 60, fitted, { rev: true }); return engine.temp; };
   engine.start(parts);
   const was = settle(parts), gain = engine.coolingGain(parts, 'rad');
   assert.ok(engine.derate < 0.95 && engine.losses.whirr > 0.05 && engine.losses.whirr < 0.24, `derate ${engine.derate}, loss ${engine.losses.whirr}`);
-  const got = was - settle({ ...parts, rad: 131 });
+  const got = was - settle({ ...parts, rad: 83 });
   assert.ok(gain > 0 && Math.abs(got - gain) < 0.002, `promised ${gain}, got ${got}`);
 });
 
@@ -150,7 +150,7 @@ test('the cooling estimate comes true when the loss changes with the RPM cooling
 test('the cooling estimate comes true for an engine that knocks, while the ECU cuts and below the hot line', () => {
   const { createEngine, freshLevels } = real;
   const base = { ...freshLevels(), cyl: 4, bore: 20, inj: 14, crank: 9, throttle: 1, spark: 5, comp: 3, turbo: 3, fan: 13, oil: 11, pump: 9 };
-  for (const [levels, cutting] of [[{ rad: 12 }, true], [{ rad: 43, fan: 25 }, false]]) {
+  for (const [levels, cutting] of [[{ rad: 12 }, true], [{ rad: 35, fan: 24 }, false]]) {
     const parts = { ...base, ...levels }, engine = createEngine(() => 0.5), { rad } = parts;
     const settle = fitted => { for (let i = 0; i < 360 * 60; i++) engine.step(1 / 60, fitted, { rev: true }); return engine.temp; };
     engine.start(parts);

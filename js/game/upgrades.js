@@ -33,6 +33,13 @@ const compressionRatio = parts => `${(9.5 + parts.comp).toFixed(1)}:1`;
 const sparkAdvance = parts => 5 * parts.spark;       // degrees before TDC
 const valveOverlap = parts => 20 * parts.overlap;    // degrees both valves are open
 
+// The levels where a part takes a one-time step, its milestone: each one reached multiplies the part's own factor on a
+// figure by `factor`. It goes by the level fitted now, so a part that drops below one loses it until it is bought back.
+// The chargers' prices grow much faster, so their milestones come sooner.
+const PART_LEVELS = Object.freeze([25, 50, 100, 150]), CHARGER_LEVELS = Object.freeze([10, 20, 30, 40]);
+const powerSteps = levels => Object.freeze({ levels, figure: 'torque', factor: 2 });
+const COOLING_STEPS = Object.freeze({ levels: PART_LEVELS, figure: 'cooling', factor: 1.25 });
+
 // a share as the shop writes it: 0.06 → +6%
 const pct = share => `${share < 0 ? '-' : '+'}${Math.round(Math.abs(share) * 100)}%`;
 
@@ -56,6 +63,7 @@ const pct = share => `${share < 0 ? '-' : '+'}${Math.round(Math.abs(share) * 100
 // What a part does beyond a number (lag, inertia, when it knocks, sound) stays with the code that does it.
 // `fixes` names the fault a part eases. The part stays out of the shop until that fault has shown up in the run. It needs a
 // `max` low enough to leave some of the fault, and no `key`: a part without one is bought by clicking.
+// `milestones` marks a part that takes a step at certain levels, on top of its effects: see powerSteps().
 // `excludes` names a part that can't be fitted alongside this one in the same run.
 // `forRevs` marks a part bought to rev, which costs some idle income on purpose: the shop doesn't show that as a loss.
 const UPGRADES = [
@@ -63,7 +71,7 @@ const UPGRADES = [
   { id: 'cyl', group: 'block', key: '1', name: 'Cylinder', effects: { redlineLoss: -0.06, bankRedlineLoss: -0.02 }, desc: (e, n, parts) => n > 1 ? `${n} more pistons: ${pct(redlineLost(parts.cyl) - redlineLost(parts.cyl + n))} redline`
       : `Another piston: ${pct(e.redlineLoss)} redline, ${pct(e.bankRedlineLoss)} past ${INLINE_MAX}`, base: 150, growth: 12, late: { from: INLINE_MAX, base: 5e9, growth: 5 }, max: 16,
     now: (s, parts, engine, u) => `${parts.cyl} of ${u.max} cylinders` + (parts.cyl > 1 ? `, redline -${Math.round((1 - s.crankLoss) * 100)}%` : '') },
-  { id: 'bore', group: 'block', key: '2', name: 'Wider bore', effects: { torque: 0.25 }, desc: e => `${pct(e.torque)} torque per piston`, base: 10, growth: 1.18, perPiston: true,
+  { id: 'bore', group: 'block', key: '2', name: 'Wider bore', milestones: powerSteps(PART_LEVELS), effects: { torque: 0.25 }, desc: e => `${pct(e.torque)} torque per piston`, base: 10, growth: 1.18, perPiston: true,
     now: s => `${fmt(s.tqCyl)} Nm per piston` },
   { id: 'crank', group: 'block', key: '3', name: 'Forged crank', effects: { redline: 400 }, desc: e => `+${e.redline} RPM redline, heavier flywheel`, base: 100, growth: 1.25, excludes: 'fly',
     now: (s, parts) => `redline ${s.redline} rpm` + (parts.cyl > 1 ? ` (${s.redlineRaw} before the long crank)` : '') },
@@ -74,7 +82,7 @@ const UPGRADES = [
   { id: 'pin', group: 'block', key: '4', name: 'Offset wrist pin', effects: { torque: 0.05, heat: -0.08 }, desc: e => `${pct(e.torque)} torque, ${pct(e.heat)} heat: less friction`, base: 800, growth: 1, max: 1,
     unlock: parts => parts.bore >= 5, needs: 'Wider bore Lv 5' },
   // ---- fuel & air
-  { id: 'inj', group: 'fuel', key: '5', name: 'Fuel injectors', effects: { torque: 0.3 }, desc: e => `${pct(e.torque)} torque`, base: 60, growth: 1.2, perPiston: true,
+  { id: 'inj', group: 'fuel', key: '5', name: 'Fuel injectors', milestones: powerSteps(PART_LEVELS), effects: { torque: 0.3 }, desc: e => `${pct(e.torque)} torque`, base: 60, growth: 1.2, perPiston: true,
     unlock: parts => parts.bore >= 2, needs: 'Wider bore Lv 2' },
   { id: 'throttle', group: 'fuel', key: '6', name: 'Throttle pedal', desc: 'Hold REV, Space or the mouse to rev', base: 250, growth: 1, max: 1,
     unlock: parts => parts.cam >= 1, needs: 'Sport camshaft Lv 1' },
@@ -87,9 +95,9 @@ const UPGRADES = [
   { id: 'race', group: 'fuel', key: 'I', name: 'Race fuel', effects: { hotLine: 3 }, desc: e => `Runs ${e.hotLine} °C hotter before the ECU cuts, knocks later`, base: 1500, growth: 4, max: 3,
     unlock: parts => parts.spark >= 2, needs: 'Spark advance Lv 2', now: (s, parts) => `${FUEL_TYPES[parts.race]}, cuts at ${hotLine(parts)} °C` },
   // ---- induction: a turbo or a supercharger, never both
-  { id: 'turbo', group: 'induct', key: '7', name: 'Turbocharger', effects: { torque: 0.6, boostHeat: 0.25 }, desc: e => `${pct(e.torque)} torque, ${pct(e.boostHeat)} heat`, base: 3000, growth: 1.6, excludes: 'sc',
+  { id: 'turbo', group: 'induct', key: '7', name: 'Turbocharger', milestones: powerSteps(CHARGER_LEVELS), effects: { torque: 0.6, boostHeat: 0.25 }, desc: e => `${pct(e.torque)} torque, ${pct(e.boostHeat)} heat`, base: 3000, growth: 1.6, excludes: 'sc',
     unlock: parts => parts.cyl >= 2, needs: '2 cylinders' },
-  { id: 'sc', group: 'induct', key: 'G', name: 'Supercharger', effects: { torque: 0.45, boostHeat: 0.3 }, desc: e => `${pct(e.torque)} torque, ${pct(e.boostHeat)} heat, no lag`, base: 1800, growth: 1.6, excludes: 'turbo',
+  { id: 'sc', group: 'induct', key: 'G', name: 'Supercharger', milestones: powerSteps(CHARGER_LEVELS), effects: { torque: 0.45, boostHeat: 0.3 }, desc: e => `${pct(e.torque)} torque, ${pct(e.boostHeat)} heat, no lag`, base: 1800, growth: 1.6, excludes: 'turbo',
     unlock: parts => parts.inj >= 4, needs: 'Fuel injectors Lv 4', now: (s, parts) => `${scType(parts.sc)} blower` },
   { id: 'wg', group: 'induct', key: 'H', name: 'Wastegate', effects: { turboTorque: 0.15, turboHeat: 0.1 }, desc: e => `${pct(e.turboTorque)} turbo torque, ${pct(e.turboHeat)} turbo heat`, base: 9000, growth: 3, max: 3,
     unlock: parts => parts.turbo >= 1, needs: 'Turbocharger Lv 1' },
@@ -125,13 +133,13 @@ const UPGRADES = [
   { id: 'mounts', group: 'drive', key: '.', code: 'Period', name: 'Solid engine mounts', effects: { torque: 0.04 }, desc: e => `${pct(e.torque)} torque, the shake comes through`, base: 7000, growth: 1, max: 1,
     unlock: parts => parts.cyl >= 3, needs: '3 cylinders' },
   // ---- cooling
-  { id: 'rad', group: 'cool', key: 'Z', name: 'Radiator core', effects: { cooling: 0.35 }, desc: e => `${pct(e.cooling)} heat exchange`, base: 15, growth: 1.17,
+  { id: 'rad', group: 'cool', key: 'Z', name: 'Radiator core', milestones: COOLING_STEPS, effects: { cooling: 0.35 }, desc: e => `${pct(e.cooling)} heat exchange`, base: 15, growth: 1.17,
     now: s => `sheds ${fmt(s.K)} kW per °C` },
-  { id: 'fan', group: 'cool', key: 'X', name: 'Cooling fan', effects: { cooling: 0.3 }, desc: e => `${pct(e.cooling)} airflow`, base: 120, growth: 1.2,
+  { id: 'fan', group: 'cool', key: 'X', name: 'Cooling fan', milestones: COOLING_STEPS, effects: { cooling: 0.3 }, desc: e => `${pct(e.cooling)} airflow`, base: 120, growth: 1.2,
     unlock: parts => parts.rad >= 2, needs: 'Radiator core Lv 2' },
-  { id: 'oil', group: 'cool', key: 'C', name: 'Oil cooler', effects: { cooling: 0.3 }, desc: e => `${pct(e.cooling)} heat exchange`, base: 250, growth: 1.2,
+  { id: 'oil', group: 'cool', key: 'C', name: 'Oil cooler', milestones: COOLING_STEPS, effects: { cooling: 0.3 }, desc: e => `${pct(e.cooling)} heat exchange`, base: 250, growth: 1.2,
     unlock: parts => parts.rad >= 3, needs: 'Radiator core Lv 3' },
-  { id: 'pump', group: 'cool', key: 'V', name: 'Water pump', effects: { cooling: 0.3 }, desc: e => `${pct(e.cooling)} coolant flow`, base: 400, growth: 1.22,
+  { id: 'pump', group: 'cool', key: 'V', name: 'Water pump', milestones: COOLING_STEPS, effects: { cooling: 0.3 }, desc: e => `${pct(e.cooling)} coolant flow`, base: 400, growth: 1.22,
     unlock: parts => parts.rad >= 4, needs: 'Radiator core Lv 4' },
   { id: 'ecu', group: 'cool', key: 'B', name: 'Smarter ECU map', desc: 'Gentler power cut when hot', base: 600, growth: 4, max: 3,
     unlock: parts => parts.spark >= 3, needs: 'Spark advance Lv 3', now: (s, parts) => `cuts to ${Math.round(s.cutFloor * 100)}% by ${Math.round(hotLine(parts) + s.cutSpan * (1 - s.cutFloor))} °C` },
@@ -152,13 +160,28 @@ Object.freeze(GROUPS); Object.freeze(UPGRADES);
 const hotkeyCodes = ({ key, code }) => !key ? [] : code ? [code] : /\d/.test(key) ? [`Digit${key}`, `Numpad${key}`] : [`Key${key}`];
 // the effects of each part that has any, by part id
 const EFFECTS = Object.fromEntries(UPGRADES.filter(u => u.effects).map(u => [u.id, u.effects]));
-// the parts behind each multiplied figure, as [part id, share per level]: gathered once, since the engine asks every step
+// how many milestones a part has passed at a level, and the level of the next one, or null when there is none
+function milestonesReached(part, level) {
+  let n = 0;
+  for (const at of part.milestones?.levels ?? []) if (level >= at) n++;
+  return n;
+}
+const nextMilestone = (part, level) => part.milestones?.levels.find(at => at > level) ?? null;
+// what `n` milestones of a part give, as the player is told: '×2 torque', '+25% cooling'
+function milestoneText({ milestones: { figure, factor } }, n) {
+  return `${figure === 'torque' ? `×${factor ** n}` : pct(factor ** n - 1)} ${figure}`;
+}
+// the parts behind each multiplied figure, as [part id, share per level, the part]: gathered once, since the engine asks every step
 const MULTIPLIERS = Object.fromEntries(['torque', 'heat', 'cooling', 'idle'].map(figure =>
-  [figure, Object.entries(EFFECTS).filter(([, e]) => figure in e).map(([id, e]) => [id, e[figure]])]));
-// what every part together multiplies one of the engine's figures by, at these levels
-function multiplier(figure, parts) {
+  [figure, UPGRADES.filter(u => u.effects && figure in u.effects).map(u => [u.id, u.effects[figure], u])]));
+// What every part together multiplies one of the engine's figures by, at these levels. `bought` is the levels milestones
+// go by, where `parts` counts a part for more than was bought: see the wastegate in stats().
+function multiplier(figure, parts, bought = parts) {
   let x = 1;
-  for (const [id, amount] of MULTIPLIERS[figure]) x *= 1 + amount * parts[id];
+  for (const [id, amount, part] of MULTIPLIERS[figure]) {
+    x *= 1 + amount * parts[id];
+    if (part.milestones?.figure === figure) x *= part.milestones.factor ** milestonesReached(part, bought[id]);
+  }
   return x;
 }
 const REPAIR_KEY = ';';

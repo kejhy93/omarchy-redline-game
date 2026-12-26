@@ -25,6 +25,9 @@ canvas { display: block; }
 .row .d em { font-style: normal; color: var(--foreground); }
 .row .d em.hot { color: var(--orange); }
 .row .d em.loss, .row .d em.cross { color: var(--red); }
+.row .ms { grid-column: 2 / 4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10.5px; color: color-mix(in srgb, var(--foreground) 60%, var(--background)); }
+.row .ms:empty { display: none; }
+.row .ms.reached { color: var(--yellow); }
 .row.afford { border-color: color-mix(in srgb, var(--green) 55%, transparent); }
 .row.afford .c, .row.afford .m { color: var(--green); }
 .row .m { display: none; grid-column: 1; grid-row: 2; text-align: center; font-size: 11px; line-height: 16px; white-space: nowrap; color: color-mix(in srgb, var(--foreground) 60%, var(--background)); }
