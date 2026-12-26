@@ -25,7 +25,9 @@ test('the perks on sale, their levels and prices', () => {
     ['autoBuy', [200], [false, true]],
   ]);
   for (const p of PERKS) assert.equal(p.values.length, p.costs.length + 1, p.id);
-  assert.equal(createRevToggle().press() && PERKS[0].values[0], 20);
+  const toggle = createRevToggle();
+  toggle.press();
+  assert.equal(toggle.left, PERKS[0].values[0]);
 });
 
 test('a save from before the workshop keeps all its know-how to spend, and has no perks', () => {

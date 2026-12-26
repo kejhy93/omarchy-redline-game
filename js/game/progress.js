@@ -6,6 +6,7 @@ function freshRun() {
   score = 0; income.forget(); rebuildSeen = -1;
   forgetFades();                       // a new run starts with no pending shop fade-outs
   forgetNotices();
+  showWorkshop(false);                 // left open, the first cylinder key would buy a perk
   startEngine({ crankScale: 1.6 });    // a freshly built engine cranks a little longer
   showBest();
 }
@@ -99,7 +100,7 @@ function doRebuild() {
   confirmUntil = 0;
   run.rebuild();
   freshRun();
-  toast(`Rebuilt. Know-how ${run.knowhow}: +${knowhowPercent()}% dollars · spend it in the workshop ([)`);
+  toast(`Rebuilt. Know-how ${run.knowhow}: +${knowhowPercent()}% $ · workshop ([)`);
   [392, 494, 587, 784].forEach((f, i) => setTimeout(() => sound(f, 0.35, 'triangle', f, 0.08), i * 90));
   noise(0.6, 0.25, 900);
 }
