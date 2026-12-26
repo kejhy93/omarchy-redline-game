@@ -13,12 +13,36 @@ function freshRun() {
 
 function reset() {
   const { resumed, temp } = run.load();
+  resume(temp, resumed);
+}
+
+// puts the run now in memory on screen, with an engine started at the coolant temperature it was saved at
+function resume(temp, resumed) {
   score = run.earned; income.forget(); rebuildSeen = -1;
   forgetNotices();
   dropPerkConfirm();
   startEngine({ temp: temp ?? AMBIENT });
   showBest();
   $('start-word').textContent = resumed ? 'to fire it back up' : 'to start the engine';
+}
+
+// Takes a save from a code into the running game. In place: a reload would save the old run over it on the way out.
+function importSave(save) {
+  run.restore(save);
+  resume(save.temp, true);
+  // nothing is paid for the time since the code was made
+  restartAwayClock();
+  // and the rest that belonged to the old run
+  forgetFades();
+  showWorkshop(false);                 // closes it, and drops a first press on a perk
+  $('away').hidden = true;             // what the title screen says the old run earned away
+  crewChief = createCrewChief();
+  guide = createGuide();
+  buyStep = 1; confirmUntil = 0; alarmTimer = 0.3; saveTimer = 3; shake = 0;
+  revPointer = false; revButton = false;
+  disarmWipe();
+  refreshShop();
+  toast('Save imported');
 }
 
 // ---- away: the clock that pays for time the game was not there (away.js) ----
@@ -66,7 +90,7 @@ function showBest() {
   _setText($('best'), best === null ? '—' : formatScore(best));
 }
 
-const crewChief = createCrewChief();
+let crewChief = createCrewChief();
 
 // Wears the engine for dt seconds of heat, with a warning on the way and a bang at the end.
 const WEAR_WARNINGS = [0.5, 0.75, 0.9];

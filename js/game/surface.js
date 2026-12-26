@@ -17,10 +17,11 @@ function build() {
   $('rumble').value = Math.round(rumble * 100);
   $('volume').oninput = e => { volume = e.target.value / 100; saved.set('volume', volume); };
   $('rumble').oninput = e => { rumble = e.target.value / 100; saved.set('rumble', rumble); };
+  buildSaveBox();
   $('wipe').onclick = () => {
     if ($('wipe').dataset.armed) {
       run.wipe(); freshRun(); toast('Scrapped. A single piston again.');
-      delete $('wipe').dataset.armed; $('wipe').textContent = 'Scrap everything';
+      disarmWipe();
     } else { $('wipe').dataset.armed = 1; $('wipe').textContent = 'Click again: lose ALL progress'; }
   };
   const down = e => { if (e.button === 0) revPointer = true; };
@@ -37,6 +38,8 @@ function build() {
   $('rev-toggle').onclick = requestRevToggle;
   addEventListener('pagehide', persist);
 }
+
+function disarmWipe() { delete $('wipe').dataset.armed; $('wipe').textContent = 'Scrap everything'; }
 
 function toggleSettings() {
   showWorkshop(false);                                   // they share the same room

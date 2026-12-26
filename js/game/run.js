@@ -14,6 +14,12 @@ const REPAIR_SHARE = 0.75;           // of the money at hand, to repair a fully 
 // what an explosion leaves: every part a level lower, but always one cylinder to build on
 const wreckedLevels = parts => Object.fromEntries(Object.entries(parts).map(([id, level]) => [id, Math.max(id === 'cyl' ? 1 : 0, level - 1)]));
 
+// Whether a saved run has milestones: as it says, and only true counts, so that a damaged value can't heat a save past
+// what it was built for. One from before there were any says nothing: it keeps its old numbers until a rebuild, unless it
+// is untouched and so has none to keep (opening the game is enough to save one). For a stored save and a save code alike.
+const hasMilestones = ({ milestones, parts, money, earned, wear }) => milestones === true || milestones === undefined
+  && !money && !earned && !wear && Object.entries(freshLevels()).every(([id, level]) => parts[id] === level);
+
 // every key the run saves
 const SAVE_KEYS = ['state', 'knowhow', 'perks', 'crew', 'best', 'rebuilt'];
 // when the game was last there, in ms (away.js). A clock and not progress, so it is not among them
@@ -50,11 +56,7 @@ function createRun(store) {
     if (state) {
       parts = Object.freeze({ ...parts, ...state.L }); faults = knownFaults(state.faults); money = state.money ?? 0; earned = state.earned ?? 0;
       wear = Math.min(1, Math.max(0, Number(state.wear) || 0));
-      // a run saved before there were milestones has no such field: it keeps its old numbers until a rebuild. Anything
-      // but true is read the same way, so that a damaged value can't heat a save past what it was built for. An untouched
-      // run has no old numbers to keep (opening the game is enough to save one), so it has them.
-      const untouched = !money && !earned && !wear && Object.entries(freshLevels()).every(([id, level]) => parts[id] === level);
-      milestones = state.milestones === true || state.milestones === undefined && untouched;
+      milestones = hasMilestones({ milestones: state.milestones, parts, money, earned, wear });
     }
     knowhow = store.get('knowhow', 0);
     perks = perkLevels(store.get('perks', null));
@@ -132,6 +134,7 @@ function createRun(store) {
   function rebuildPoints() {
     if (earned < REBUILD_AT) return 0;
     let pts = Math.floor(Math.cbrt(earned / 1e5));
+    if (pts > 1e15) return pts;   // so large that ±1 changes nothing: the corrections below would never end
     while ((pts + 1) ** 3 * 1e5 <= earned) pts++;
     while (pts ** 3 * 1e5 > earned) pts--;
     return pts;
@@ -154,6 +157,27 @@ function createRun(store) {
     return pts;
   }
 
+  // Everything a save code carries (savecode.js), as it is this moment. `temp` as for save().
+  function snapshot(temp) {
+    // only parts in the catalogue: load() keeps whatever else a stored save names, and a code with that is refused
+    const known = Object.fromEntries(Object.keys(freshLevels()).map(id => [id, parts[id]]));
+    return { parts: known, faults: [...faults], money, earned, wear, milestones, temp, knowhow,
+      perks: { ...perks }, crew: { ...crew, groups: [...crew.groups] },
+      best: earned > (best ?? 0) ? earned : best, rebuilt };
+  }
+
+  // Replaces the run, know-how, perks, crew settings and best with those of a checked snapshot, lower or not, and saves them.
+  // The away clock is not part of it: whoever restores restarts that.
+  function restore(to) {
+    parts = Object.freeze({ ...freshLevels(), ...to.parts }); faults = knownFaults(to.faults);
+    money = to.money; earned = to.earned; wear = to.wear; milestones = hasMilestones({ ...to, parts });
+    knowhow = to.knowhow; best = to.best;
+    perks = perkLevels(to.perks); crew = crewSettings(to.crew);
+    rebuilt = to.rebuilt || knowhow > 0;
+    if (best === null) store.remove('best'); else store.set('best', best);
+    save(to.temp);
+  }
+
   // Loses everything, know-how, perks and best included, and saves that.
   function wipe() {
     knowhow = 0; perks = perkLevels(null); crew = crewSettings(null); best = null; rebuilt = false;
@@ -164,7 +188,7 @@ function createRun(store) {
 
   load();
   return {
-    load, save, earn, noteFault, buy, buyPerk, setCrew, wearDown, repair, rebuild, wipe,
+    load, save, snapshot, restore, earn, noteFault, buy, buyPerk, setCrew, wearDown, repair, rebuild, wipe,
     // read from the store each time, as another tab may have been there since; null with no saved run to pay
     get seen() { return store.get('state', null) === null ? null : store.get(CLOCK_KEY, null); },
     stamp(now) { store.set(CLOCK_KEY, now); },

@@ -46,8 +46,34 @@
   <label>Engine rumble <input id="rumble" type="range" min="0" max="100" value="100"></label>
   <label>Guide <button id="guide-btn">ON</button></label>
   <label>Confirm perks <button id="confirm-btn">ON</button></label>
+  <div class="setting">Save <span><button id="export-btn">EXPORT</button> <button id="import-btn">IMPORT</button></span></div>
   <button id="wipe">Scrap everything</button>
 </div>
+
+<dialog id="save-box" aria-labelledby="save-title"><div>
+  <h3 id="save-title">EXPORT SAVE</h3>
+  <p class="only-export only-import dim">Your run, know-how, perks, crew settings and Best. Sound and other settings stay here.</p>
+  <textarea id="save-text" class="only-export only-import" rows="6" spellcheck="false" autocomplete="off" aria-label="Save code" placeholder="Paste a save code, or load a save file"></textarea>
+  <table id="save-compare" class="only-confirm">
+    <tr><th></th><th>Yours now</th><th>In the code</th></tr>
+    <tr><th>Run earnings</th><td class="save-mine"></td><td class="save-theirs"></td></tr>
+    <tr><th>Know-how</th><td class="save-mine"></td><td class="save-theirs"></td></tr>
+    <tr><th>Perk levels</th><td class="save-mine"></td><td class="save-theirs"></td></tr>
+    <tr><th>Best</th><td class="save-mine"></td><td class="save-theirs"></td></tr>
+  </table>
+  <p class="only-confirm">The code replaces all of yours, and no backup is kept.</p>
+  <p id="save-msg" role="status"></p>
+  <div class="save-buttons">
+    <button id="save-copy" class="only-export">Copy code</button>
+    <button id="save-download" class="only-export">Save as file</button>
+    <button id="save-pick" class="only-import">Load file</button>
+    <button id="save-review" class="only-import">Continue</button>
+    <button id="save-replace" class="only-confirm">Replace my save</button>
+    <button id="save-back" class="only-confirm">Back</button>
+    <button id="save-close">Close</button>
+  </div>
+  <input id="save-file" type="file" accept=".txt,text/plain" hidden>
+</div></dialog>
 
 <div id="title" class="screen show"><div>
   <h1>REDLINE</h1>
@@ -109,6 +135,7 @@
 <script src="js/game/perks.js"></script>
 <script src="js/game/crew.js"></script>
 <script src="js/game/run.js"></script>
+<script src="js/game/savecode.js"></script>
 <script src="js/game/motion.js"></script>
 <script src="js/game/offers.js"></script>
 <script src="js/game/income.js"></script>
@@ -124,6 +151,7 @@
 <script src="js/game/shop.js"></script>
 <script src="js/game/workshop.js"></script>
 <script src="js/game/crew-panel.js"></script>
+<script src="js/game/save-box.js"></script>
 <script src="js/game/simulation.js"></script>
 <script src="js/game/sound-mix.js"></script>
 <script src="js/game/engine-sound.js"></script>
