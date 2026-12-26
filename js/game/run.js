@@ -44,8 +44,10 @@ function createRun(store) {
       parts = Object.freeze({ ...parts, ...state.L }); faults = knownFaults(state.faults); money = state.money ?? 0; earned = state.earned ?? 0;
       wear = Math.min(1, Math.max(0, Number(state.wear) || 0));
       // a run saved before there were milestones has no such field: it keeps its old numbers until a rebuild. Anything
-      // but true is read the same way, so that a damaged value can't heat a save past what it was built for.
-      milestones = state.milestones === true;
+      // but true is read the same way, so that a damaged value can't heat a save past what it was built for. An untouched
+      // run has no old numbers to keep (opening the game is enough to save one), so it has them.
+      const untouched = !money && !earned && !wear && Object.entries(freshLevels()).every(([id, level]) => parts[id] === level);
+      milestones = state.milestones === true || state.milestones === undefined && untouched;
     }
     knowhow = store.get('knowhow', 0);
     best = store.get('best', null);

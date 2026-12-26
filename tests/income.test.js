@@ -46,7 +46,7 @@ const seeded = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647;
 // revs for 6 s in every 10 and earns; returns what came in and what the engine did
 function play(L, random, seconds) {
   const engine = createEngine(random), income = createIncome(), run = runWith(L), rpm = [];
-  engine.start(run.parts);
+  engine.start(run.parts, { milestones: true });
   for (let i = 0; i < seconds / STEP; i++) {
     engine.step(STEP, run.parts, { rev: i % 1200 < 720 });
     income.earn(STEP, engine, run);
@@ -69,7 +69,7 @@ test('feel never moves money: idle hunting changes when the gears shift, but not
 test('the gear that pays settles in the gear you see: top on a held rev, neutral back at idle', () => {
   for (const more of [{ cam: 5 }, { cam: 5, fly: 4, crank: 0 }, { cyl: 8, cam: 9 }]) {
     const engine = createEngine(seeded(3)), { parts } = runWith({ throttle: 1, crank: 8, gbox: 3, rad: 40, fan: 30, pump: 30, oil: 30, ...more });
-    engine.start(parts);
+    engine.start(parts, { milestones: true });
     for (const [rev, gear] of [[true, 5], [false, 0]]) {
       for (let i = 0; i < 60 / STEP; i++) engine.step(STEP, parts, { rev });
       assert.deepEqual([engine.gear, engine.payingGear], [gear, gear]);
@@ -79,10 +79,10 @@ test('the gear that pays settles in the gear you see: top on a held rev, neutral
 
 test('the paying gear forgets the last run on a restart', () => {
   const engine = createEngine(() => 0.5), { parts } = runWith({ throttle: 1, crank: 8, gbox: 3 });
-  engine.start(parts);
+  engine.start(parts, { milestones: true });
   for (let i = 0; i < 20 / STEP; i++) engine.step(STEP, parts, { rev: true });
   assert.ok(engine.payingGear > 0);
-  engine.start(parts);
+  engine.start(parts, { milestones: true });
   assert.equal(engine.payingGear, 0);
 });
 
@@ -101,7 +101,7 @@ test('revving, lifting off near the hot line and revving again earns 2 to 4 time
   for (const gbox of [0, 2]) {
     const earned = active => {
       const engine = createEngine(() => 0.5), income = createIncome(), run = runWith({ ...freshLevels(), ...L, gbox });
-      engine.start(run.parts, { temp: 75 });
+      engine.start(run.parts, { temp: 75, milestones: true });
       for (let i = 0; i < 60 / STEP; i++) engine.step(STEP, run.parts);
       let on = true;
       for (let i = 0; i < 180 / STEP; i++) {

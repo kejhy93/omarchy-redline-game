@@ -6,8 +6,8 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 
 const read = f => fs.readFileSync(path.join(__dirname, '../js/game', f), 'utf8');
 const source = ['format.js', 'engine.js', 'upgrades.js', 'faults.js', 'run.js', 'offers.js', 'income.js', 'idle.js'].map(read).join('\n');
-const names = 'createRun, memoryStore, createEngine, shopOffers, levelsUp, settleIdle, payback, costOf, freshLevels, stats, faultLosses, outputAt, milestonesReached, UPGRADES';
-const { createRun, memoryStore, createEngine, shopOffers, levelsUp, settleIdle, payback, costOf, freshLevels, stats, faultLosses, outputAt, milestonesReached, UPGRADES } =
+const names = 'createRun, crossingTemp, memoryStore, createEngine, shopOffers, levelsUp, settleIdle, payback, costOf, freshLevels, stats, faultLosses, outputAt, milestonesReached, UPGRADES';
+const { createRun, crossingTemp, memoryStore, createEngine, shopOffers, levelsUp, settleIdle, payback, costOf, freshLevels, stats, faultLosses, outputAt, milestonesReached, UPGRADES } =
   vm.runInNewContext(`${source}\n;({ ${names} })`);
 
 const part = id => UPGRADES.find(u => u.id === id);
@@ -84,8 +84,8 @@ test('a batch across milestones costs its levels one by one, and pays back by wh
   let cost = 0;
   for (let i = 0; i < 100; i++) cost += costOf(part('bore'), { ...parts, bore: 20 + i });
   near(up.cost, cost, 'cost');
-  const change = payback(part('bore'), parts, 1, 100);
-  near(change.gain, settleIdle({ ...parts, bore: 120 }).income - settleIdle(parts).income, 'gain');
+  const change = payback(part('bore'), parts, 1, 100, true);
+  near(change.gain, settleIdle({ ...parts, bore: 120 }, 1, true).income - settleIdle(parts, 1, true).income, 'gain');
   assert.ok(!change.overheats);
   near(change.seconds, cost / change.gain, 'payback');
 });
@@ -93,7 +93,7 @@ test('a batch across milestones costs its levels one by one, and pays back by wh
 test('a part\'s row names its next milestone, and says when a press reaches one', () => {
   const offer = (id, levels, money, step) => {
     const { run } = saved(levels, money), engine = createEngine(() => 0.5);
-    engine.start(run.parts);
+    engine.start(run.parts, { milestones: true });
     const found = shopOffers(run, engine, step).find(o => o.part.id === id).milestone;
     return found && { ...found };
   };
@@ -173,13 +173,13 @@ test('without milestones every figure is the old one: the engine, idle, payback 
   const parts = at(LATE), same = (now, then, what) => assert.equal(JSON.stringify(now), JSON.stringify(then), what);
   same(stats(parts, false), before.stats(parts), 'stats');
   assert.notEqual(stats(parts).tqCyl, before.stats(parts).tqCyl);
-  same(settleIdle(parts, 1.5, false), before.settleIdle(parts, 1.5), 'idle');
+  same(settleIdle(parts, 1.5, false), before.settleIdle(parts, 1.5, true), 'idle');
   for (const u of UPGRADES) {
     const old = before.UPGRADES.find(x => x.id === u.id);
-    for (const levels of [1, 10]) same(payback(u, parts, 1.5, levels, false), before.payback(old, parts, 1.5, levels), `${u.id} ×${levels}`);
+    for (const levels of [1, 10]) same(payback(u, parts, 1.5, levels, false), before.payback(old, parts, 1.5, levels, true), `${u.id} ×${levels}`);
   }
   const engine = createEngine(() => 0.5), then = before.createEngine(() => 0.5);
-  engine.start(parts, { temp: 90, milestones: false }); then.start(parts, { temp: 90 });
+  engine.start(parts, { temp: 90, milestones: false }); then.start(parts, { temp: 90, milestones: true });
   for (let i = 0; i < 30 * 120; i++) { engine.step(1 / 120, parts, { rev: true }); then.step(1 / 120, parts, { rev: true }); }
   same([engine.temp, engine.power, engine.heatGen, engine.coolingGain(parts, 'rad', 10)], [then.temp, then.power, then.heatGen, then.coolingGain(parts, 'rad', 10)], 'engine');
 });
@@ -204,4 +204,61 @@ test('without milestones the rows show the old figures, and only say when milest
 test('without milestones a press past one announces nothing', () => {
   assert.deepEqual(press({ bore: 24 }, 1, 'bore', false).said, []);
   assert.deepEqual(press({ cyl: 2 }, 10, 'turbo', false).said, ['Turbocharger fitted · no supercharger this run']);
+});
+
+test('a saved run that was only ever opened has milestones: there are no old numbers to keep', () => {
+  const stock = { L: freshLevels(), money: 0, earned: 0, wear: 0, temp: 20 };
+  const load = state => { const store = memoryStore(); store.set('state', state); return createRun(store); };
+  assert.equal(load(stock).milestones, true);
+  assert.equal(load({ L: freshLevels() }).milestones, true, 'with fields left out');
+  for (const played of [{ money: 1 }, { earned: 1 }, { wear: 0.1 }, { L: { bore: 1 } }, { L: { cyl: 2 } }]) {
+    assert.equal(load({ ...stock, ...played }).milestones, false, JSON.stringify(played));
+  }
+  assert.equal(load({ ...stock, milestones: false }).milestones, false, 'a field that says off stays off');
+});
+
+test('what works out a figure or runs an engine refuses to guess whether the run has milestones', () => {
+  const parts = at({ bore: 30 }), bore = part('bore'), refused = /say whether the run has milestones/;
+  for (const flag of [undefined, null, 1, 'false']) {
+    assert.throws(() => settleIdle(parts, 1, flag), refused);
+    assert.throws(() => payback(bore, parts, 1, 1, flag), refused);
+    assert.throws(() => crossingTemp(bore, parts, 1, flag), refused);
+    assert.throws(() => createEngine(() => 0.5).start(parts, { milestones: flag }), refused);
+  }
+  assert.throws(() => createEngine(() => 0.5).start(parts), refused);
+});
+
+test('the overheats note goes by the run\'s milestones', () => {
+  // one level short of a milestone that takes this engine over the hot line
+  const parts = at({ throttle: 1, cyl: 6, bore: 24, crank: 31, comp: 3, pin: 1, inj: 24, cai: 3, hdr: 3, muf: 1, pipes: 1, cat: 1, cam: 52, overlap: 4, spark: 5, rad: 24, fan: 18, oil: 16, pump: 14 });
+  assert.equal(crossingTemp(part('bore'), parts, 1, false), null);
+  assert.ok(crossingTemp(part('bore'), parts, 1, true) > 105);
+});
+
+test('an old run pressing for a part already past a milestone announces nothing', () => {
+  assert.deepEqual(press({ bore: 30 }, 1, 'bore', false).said, []);
+});
+
+// ---- the page hands the run's milestones on: to the engine it starts and to the drawing
+function handedOn(file, stubs, call) {
+  return [false, true].map(milestones => vm.runInNewContext(`${stubs}\n${read(file)}\n${call}`, { run: { parts: at({}), milestones, exploded: false } }));
+}
+
+test('the page starts the engine with the run\'s milestones, after a load and after a repair', () => {
+  const stubs = `let told; const revToggle = { off() {} }, motion = { start() {} }, forgetEngineEvents = () => {};
+    const engine = { start: (parts, options) => { told = options; }, blowUp() {} };`;
+  assert.deepEqual(handedOn('progress.js', stubs, 'startEngine({ temp: 90 }); [told.milestones, told.temp]').map(x => [...x]), [[false, 90], [true, 90]]);
+});
+
+test('the page draws the engine with the run\'s milestones', () => {
+  // a canvas, a window and a palette that take anything, and a drawEngine that only notes what it was given
+  const stubs = `const nothing = new Proxy(function () {}, { get: (_, key) => key === Symbol.toPrimitive ? () => 0 : nothing, apply: () => nothing });
+    const ctx = nothing, cv = { width: 900, height: 560 }, P = { muted: '#000000' }, LIGHT = false, DPR = 1, DIM = '#000000', clock = 0;
+    const INLINE_MAX = 8, engine = {}, motion = {}, innerWidth = 900, innerHeight = 560, document = {}, $ = () => ({ offsetHeight: 0 });
+    const getComputedStyle = () => ({ getPropertyValue: () => '300' }), THREE = { MathUtils: { damp: x => x } }, rgba = () => '';
+    let view = null, told;`;
+  const call = `drawGauges = () => {}; placeLabels = () => [];
+    drawEngine = (c, given) => { told = given.milestones; return Object.assign([], { avoid: [], markers: [] }); };
+    render2D(0, {}); told`;
+  assert.deepEqual(handedOn('engine-drawing.js', stubs, call), [false, true]);
 });

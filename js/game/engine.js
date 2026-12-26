@@ -86,8 +86,9 @@ function createEngine(random) {
   const stopped = () => ({ rpm: 0, gear: 0, shiftLeft: 0, fuelCut: false });
 
   // cold start: the starter cranks for a moment (longer with more cylinders), then it catches and flares.
-  // `crankScale` stretches the cranking. `milestones: false` runs a run that has none yet.
-  function start(parts, { temp: coolant = AMBIENT, crankScale = 1, milestones: counted = true } = {}) {
+  // `crankScale` stretches the cranking. `milestones` says whether the run has them, and must be given: see upgrades.js.
+  function start(parts, { temp: coolant = AMBIENT, crankScale = 1, milestones: counted } = {}) {
+    requireMilestones(counted);
     milestones = counted;
     crank = stopped(); plainCrank = stopped();
     temp = coolant; throttle = 0; boost = 0; catchMiss = 0;

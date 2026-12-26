@@ -36,8 +36,9 @@ const valveOverlap = parts => 20 * parts.overlap;    // degrees both valves are 
 // The levels where a part takes a one-time step, its milestone: each one reached multiplies the part's own factor on a
 // figure by `factor`. It goes by the level fitted now, so a part that drops below one loses it until it is bought back.
 // The chargers' prices grow much faster, so their milestones come sooner.
-// A run begun before there were milestones has none until it is rebuilt (run.milestones), so everything that works a
-// figure out takes a `milestones` flag, true unless told otherwise. Pass the run's wherever the figure is the player's.
+// A run begun before there were milestones has none until it is rebuilt (run.milestones), so whatever works a figure
+// out takes a `milestones` flag: pass the run's. A forgotten flag would quietly give an old run milestones, or take a new
+// run's away, so settleIdle(), payback(), crossingTemp() and engine.start() refuse to go without one.
 const PART_LEVELS = Object.freeze([25, 50, 100, 150]), CHARGER_LEVELS = Object.freeze([10, 20, 30, 40]);
 const powerSteps = levels => Object.freeze({ levels, figure: 'torque', factor: 2 });
 const COOLING_STEPS = Object.freeze({ levels: PART_LEVELS, figure: 'cooling', factor: 1.25 });
@@ -162,6 +163,9 @@ Object.freeze(GROUPS); Object.freeze(UPGRADES);
 const hotkeyCodes = ({ key, code }) => !key ? [] : code ? [code] : /\d/.test(key) ? [`Digit${key}`, `Numpad${key}`] : [`Key${key}`];
 // the effects of each part that has any, by part id
 const EFFECTS = Object.fromEntries(UPGRADES.filter(u => u.effects).map(u => [u.id, u.effects]));
+function requireMilestones(flag) {
+  if (typeof flag !== 'boolean') throw new TypeError(`say whether the run has milestones: got ${flag}`);
+}
 // how many milestones a part has passed at a level, and the level of the next one, or null when there is none
 function milestonesReached(part, level, milestones = true) {
   if (!milestones) return 0;

@@ -41,7 +41,7 @@ function recordingCanvas() {
 // the shapes and the labels drawn for an engine with these parts
 function picture(levels, crankDeg, condition = {}, misses = [], blast = {}, milestones) {
   const parts = { ...freshLevels(), ...levels }, engine = createEngine(() => 0.5), { c, shapes, gradients } = recordingCanvas();
-  engine.start(parts);
+  engine.start(parts, { milestones: true });
   const motion = { crankDeg, beltTurn: crankDeg * Math.PI / 180, flow: 0, fanAngle: 0, turboAngle: 0, clock: 0, puffs: [], steam: [], appear: Array(16).fill(1), misses, ...blast };
   const labels = drawEngine(c, { engine, L: parts, now: { ...engine.conditions(parts), ...condition }, lay: layout(parts), px: n => n / 40, motion, milestones });
   return { shapes, labels, gradients };

@@ -114,7 +114,7 @@ test('boost let go is heard as the engine says, louder the more there is', () =>
 test('while cranking there is the starter, and none of the running sounds', () => {
   const levels = { cyl: 3, sc: 2, gbox: 2, scg: 1, fly: 1, itb: 1, stack: 1, mounts: 1, spark: 5, comp: 3 }, parts = build(levels);
   const engine = createEngine(() => 0.5);
-  engine.start(parts, { temp: 140 });
+  engine.start(parts, { temp: 140, milestones: true });
   engine.step(1 / 120, parts);
   const cranking = mixer()(engine, engine.conditions(parts), parts, []).voices;
   assert.ok(cranking.starterLevel > 0 && cranking.crank === 1);
@@ -135,7 +135,7 @@ test('every voice stays a real number, whatever is fitted', () => {
   const builds = [build({}), { ...top, sc: 0, fly: 0 }, { ...top, turbo: 0, wg: 0, crank: 0 }, ...UPGRADES.map(u => build({ [u.id]: u.max ?? 40 }))];
   for (const parts of builds) {
     const engine = createEngine(() => 0.5), mix = mixer();
-    engine.start(parts, { temp: 110 });
+    engine.start(parts, { temp: 110, milestones: true });
     for (let i = 0; i < 1800; i++) {
       const events = engine.step(1 / 120, parts, { rev: i < 1300 });
       if (i % 2) continue;
