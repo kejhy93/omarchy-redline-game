@@ -14,7 +14,7 @@ Before the first issue, check that each one has a "Decisions" comment and that n
 1. **Branch.** Fetch. Base on `origin/main`, or on the previous issue's branch while its PR is unmerged (a stacked PR). Create the branch in its own worktree in `.claude/worktrees/<branch>`.
    Read the previous PR for comments from the user first.
 
-2. **Brief.** Write the points to watch. They are the part no template can supply, so work them out from this issue's Decisions, the other issues' Decisions and the last implementer's report:
+2. **Brief.** Write the points to watch. They are the part no template can supply, so work them out from this issue's Decisions, the other issues' Decisions and the handoff notes of earlier issues (`.claude/handoff-notes.md` says where they are):
    - keys, screen space, save fields or functions another issue claims or will reuse
    - what recent merges changed underneath this issue
    - where the spec is likely to break: numbers that may not be reachable, states it doesn't mention
@@ -25,7 +25,7 @@ Before the first issue, check that each one has a "Decisions" comment and that n
 
 5. **Fix and re-review.** Message the same implementer about the open threads, then the same reviewer about the fixes. Repeat until a round ends with no open threads. Bring a disagreement that survives two rounds to the user.
 
-6. **Hand over.** Confirm it yourself: no unresolved threads, mergeable, tests pass in the worktree. Then tell the user the PR is ready, with additions, missed targets and untested parts first. Wait for their review in the background with `gh event listen` (review, comment and state events), and go on to the next issue meanwhile.
+6. **Hand over.** Confirm it yourself: no unresolved threads, mergeable, tests pass in the worktree, and the issue's notes match the final commit. Then tell the user the PR is ready, with additions, missed targets and untested parts first. Wait for their review in the background with `gh event listen` (review, comment and state events), and go on to the next issue meanwhile.
 
 ## While the PRs are open
 
